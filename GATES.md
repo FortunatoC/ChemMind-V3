@@ -44,5 +44,6 @@ release packages, five CLI entrypoints, and unit/integration/gpu test suites.
   spec table row (phases 0–6; hardware/parallelism; taxonomy; checkpoints; retrain pipeline;
   conventions; ingestion sources) to concrete implementation files — the table itself is the
   measurement for the title's scope claim; automated verification of the mapped behaviour is
-  recorded in this ledger's G0–G5 evidence. G4 (GPU suite) remains unmet: deferred to the
-  cloud RTX 4060 owner per instruction of 2026-12-23 (VRAM occupied locally).
+  recorded in this ledger's G0–G5 evidence. G4 was deferred to the cloud RTX 4060
+  (VRAM occupied locally) and subsequently verified there on 2026-12-23 — see G4's
+  automatic-evidence entry (output sha256 24f65a5d…, 117 bytes).
