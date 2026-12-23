@@ -65,6 +65,7 @@ def build_release(
     data_snapshot: str,
     taxonomy: list[str],
     metrics_val: dict,
+    metrics_test: dict | None = None,
 ) -> Path:
     """Copy model/calib/stoplist into a new release dir, write manifest.json and
     flip the ``current`` symlink atomically (tmp symlink -> os.replace)."""
@@ -90,6 +91,8 @@ def build_release(
         "deterministic": True,
         "created": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
     }
+    if metrics_test is not None:
+        manifest["metrics_test"] = metrics_test
     atomic_write_json(manifest, rel_dir / "manifest.json")
 
     tmp_link = releases_dir / ".current.tmp"

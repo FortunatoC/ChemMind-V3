@@ -6,6 +6,7 @@ import argparse
 import os
 from pathlib import Path
 
+from chemmind.checkpoint import read_json
 from chemmind.ingestion.pipeline import SourceSpec
 
 
@@ -70,3 +71,53 @@ def latest_run_dir(run_root: str | Path, pattern: str = "best_val.pt") -> Path |
     if not candidates:
         return None
     return max(candidates, key=lambda p: p.stat().st_mtime)
+
+
+def _snapshot_schema(snapshot: str | Path) -> int | None:
+    """``schema`` recorded in a processed snapshot's ``snapshot_meta.json`` (or None)."""
+    meta_path = Path(snapshot) / "snapshot_meta.json"
+    if not meta_path.exists():
+        return None
+    try:
+        return read_json(meta_path).get("schema")
+    except Exception:
+        return None
+
+
+def resume_compatibility_issue(
+    resume_ckpt: str | Path, current_snapshot: str | Path
+) -> str | None:
+    """Why the run owning ``resume_ckpt`` must NOT be resumed on ``current_snapshot``.
+
+    Returns ``None`` when the candidate checkpoint was trained on exactly the
+    current dataset (same snapshot path AND same schema); otherwise a
+    human-readable reason. Fail-safe: a missing/unreadable candidate ``meta.json``
+    counts as incompatible, so an unverifiable checkpoint is never resumed.
+    """
+    resume_ckpt = Path(resume_ckpt)
+    meta_path = resume_ckpt.parent / "meta.json"
+    if not meta_path.exists():
+        return (
+            f"candidate run {resume_ckpt.parent.name!r} has no meta.json; "
+            "cannot verify its dataset"
+        )
+    try:
+        meta = read_json(meta_path)
+    except Exception as exc:
+        return f"cannot read candidate meta.json: {exc}"
+    cand_snap = meta.get("data_snapshot")
+    if not cand_snap:
+        return "candidate meta.json has no data_snapshot"
+    if Path(cand_snap).resolve() != Path(current_snapshot).resolve():
+        return (
+            f"checkpoint was trained on snapshot {cand_snap!r}, "
+            f"current dataset is {str(current_snapshot)!r}"
+        )
+    cand_schema = _snapshot_schema(Path(cand_snap))
+    cur_schema = _snapshot_schema(Path(current_snapshot))
+    if cand_schema is not None and cur_schema is not None and cand_schema != cur_schema:
+        return (
+            f"schema mismatch: checkpoint snapshot schema={cand_schema}, "
+            f"current schema={cur_schema}"
+        )
+    return None

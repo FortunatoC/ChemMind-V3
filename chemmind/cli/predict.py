@@ -119,10 +119,13 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--text", help="single text to analyse")
     group.add_argument("--input", type=Path,
                        help="JSONL file; each line {\"text\": ...} or a plain string")
-    parser.add_argument("--model", type=Path, required=True,
-                        help="checkpoint or release model.pt")
+    parser.add_argument("--model", type=Path, default=None,
+                        help="checkpoint or release model.pt (default: "
+                            "artifacts/releases/current/model.pt)")
     parser.add_argument("--calib", type=Path, default=None,
-                        help="calib.json (default: none -> T=1.0, tau=0.5)")
+                        help="calib.json (default: with the release model, "
+                            "artifacts/releases/current/calib.json; else none -> "
+                            "T=1.0, tau=0.5)")
     parser.add_argument("--mode", choices=["threshold", "disjoint"], default="threshold")
     parser.add_argument("--epsilon", type=float, default=0.0,
                         help="mentionness pruning threshold; 0.0 (default) disables "
@@ -139,15 +142,28 @@ def main(argv: list[str] | None = None) -> int:
     device = args.device if args.device != "auto" else (
         "cuda" if torch.cuda.is_available() else "cpu"
     )
-    model, state = load_model_and_config(args.model)
+    model_path = args.model
+    calib_path = args.calib
+    if model_path is None:
+        # Default to the deployed release for deterministic calibrated inference.
+        model_path = Path("artifacts") / "releases" / "current" / "model.pt"
+        if calib_path is None:
+            release_calib = Path("artifacts") / "releases" / "current" / "calib.json"
+            if release_calib.exists():
+                calib_path = release_calib
+    if not model_path.exists():
+        print(f"error: no model at {model_path}; pass --model or build a release "
+              "under artifacts/releases/current", file=sys.stderr)
+        return 2
+    model, state = load_model_and_config(model_path)
     model_cfg = model.config
     model.load_state_dict(state)
     model.to(device)
 
     temperature = args.temperature
     tau = np.full(len(CLASS_TO_INDEX), 0.5, dtype=np.float32)
-    if args.calib is not None:
-        calib = read_json(args.calib)
+    if calib_path is not None:
+        calib = read_json(calib_path)
         if temperature is None:
             # calib["temperature"] may be a scalar or a per-class (C,) list.
             temperature = calib.get("temperature", 1.0)

@@ -8,7 +8,7 @@ import json
 import sys
 from pathlib import Path
 
-from chemmind.cli.common import bootstrap, latest_run_dir
+from chemmind.cli.common import bootstrap, latest_run_dir, resume_compatibility_issue
 from chemmind.checkpoint import atomic_write_json, torch_load
 from chemmind.config import ModelConfig, TrainConfig
 from chemmind.ingestion.pipeline import load_examples
@@ -144,9 +144,26 @@ def main(argv: list[str] | None = None) -> int:
             if best is not None:
                 model.load_state_dict(torch_load(best)["model"])
         else:
-            resume_path = latest_run_dir(args.run_root, "last_resume.pt")
+            # Safety: only resume a checkpoint trained on the CURRENT dataset
+            # (same snapshot + schema). Otherwise a stale run from another
+            # snapshot silently skips training (bug: runs/20261223_210703_full
+            # resumed an s2 epoch-25 checkpoint and produced no metrics).
+            candidate = latest_run_dir(args.run_root, "last_resume.pt")
+            if candidate is not None:
+                issue = resume_compatibility_issue(candidate, args.data)
+                if issue is None:
+                    resume_path = candidate
+                else:
+                    print(f"warning: not resuming — {issue}; training from scratch",
+                          file=sys.stderr)
     else:
-        resume_path = Path(args.resume)
+        candidate = Path(args.resume)
+        issue = resume_compatibility_issue(candidate, args.data)
+        if issue is not None:
+            print(f"error: refusing to resume incompatible checkpoint — {issue}",
+                  file=sys.stderr)
+            return 2
+        resume_path = candidate
 
     trainer = Trainer(
         model,
