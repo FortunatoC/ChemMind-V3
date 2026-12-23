@@ -48,6 +48,11 @@ class Trainer:
         self.model = model.to(self.device)
         self.dataset_ids = dataset_ids
         self.calib = calib or {}
+        self._pos_weight = None
+        if train_cfg.pos_weight is not None:
+            self._pos_weight = torch.tensor(
+                train_cfg.pos_weight, dtype=torch.float32, device=self.device
+            )
         self.train_loader = make_dataloader(
             train_store, model_cfg, train_cfg, dataset_ids, shuffle=True, seed=train_cfg.seed
         )
@@ -145,6 +150,8 @@ class Trainer:
                     alpha=self.train_cfg.focal_alpha,
                     gamma=self.train_cfg.focal_gamma,
                     example_weights=batch["weights"],
+                    class_mask=batch["class_mask"],
+                    pos_weight=self._pos_weight,
                 )
                 mention_loss = mention_bce_loss(
                     out.mention_logits, batch["mention_targets"], batch["token_mask"]

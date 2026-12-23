@@ -10,6 +10,7 @@ from chemmind.ingestion.adapters import (
     parse_brat_dir,
     parse_bioc_file,
     parse_conll_file,
+    parse_jsonl_ner,
     parse_matscholar_json,
 )
 
@@ -41,6 +42,30 @@ def test_bioc_fixture_annotations():
         assert a.end > a.start
 
 
+def test_bioc_pubtator_fixture():
+    docs = parse_bioc_file(FIX / "bioc" / "pubtator_sample.bioc")
+    assert len(docs) == 1
+    doc = docs[0]
+    assert doc.text == "Naloxone reverses the antihypertensive effect of clonidine."
+    surfaces = sorted(doc.text[a.start : a.end] for a in doc.annotations)
+    assert surfaces == ["Naloxone", "clonidine"]
+    assert sorted(a.labels[0] for a in doc.annotations) == ["Chemical", "Chemical"]
+    for a in doc.annotations:
+        assert a.end > a.start
+
+
+def test_jsonl_ner_fixture():
+    docs = parse_jsonl_ner(FIX / "jsonl_ner" / "sample.jsonl")
+    assert len(docs) == 2
+    doc = docs[0]
+    spans = {doc.text[a.start : a.end]: a.labels for a in doc.annotations}
+    # consecutive POLYMER tokens merge; type change starts a new span
+    assert spans == {"Low-density polyethylene": ("POLYMER",), "MWCNTs": ("ORGANIC",)}
+    doc2 = docs[1]
+    spans2 = {doc2.text[a.start : a.end]: a.labels for a in doc2.annotations}
+    assert spans2 == {"TiO2": ("INORGANIC",), "epoxy": ("POLYMER",)}
+
+
 def test_conll_fixture_spans():
     docs = parse_conll_file(FIX / "conll" / "sample.conll")
     assert len(docs) == 1
@@ -62,4 +87,4 @@ def test_matscholar_fixture():
 def test_registry_rejects_unknown_format():
     with pytest.raises(ValueError):
         get_adapter("nope")
-    assert {"brat", "bioc", "conll", "matscholar_json", "parquet"} <= set(ADAPTERS)
+    assert {"brat", "bioc", "conll", "matscholar_json", "jsonl_ner", "parquet"} <= set(ADAPTERS)

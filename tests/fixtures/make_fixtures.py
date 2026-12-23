@@ -112,11 +112,65 @@ def write_matscholar() -> None:
     )
 
 
+def write_bioc_pubtator() -> None:
+    """PubTator-derived BioC (BC5CDR flavour): direct <text> node, labels in
+    <infon key="type">, offsets in <location offset= length=>."""
+    text = "Naloxone reverses the antihypertensive effect of clonidine."
+    annotations = [("Naloxone", "Chemical"), ("clonidine", "Chemical")]
+    ann_xml = []
+    for i, (needle, label) in enumerate(annotations):
+        s, e = span(text, needle)
+        ann_xml.append(
+            f"    <annotation id='{i}'>\n"
+            f'      <infon key="type">{label}</infon>\n'
+            f"      <location offset='{s}' length='{e - s}' />\n"
+            f"      <text>{needle}</text>\n"
+            f"    </annotation>"
+        )
+    bioc = (
+        "<?xml version='1.0' encoding='UTF-8'?>\n"
+        "<collection>\n"
+        "  <document>\n"
+        "    <id>227508</id>\n"
+        "    <passage>\n"
+        '      <infon key="type">title</infon>\n'
+        f"      <text>{text}</text>\n"
+        + "\n".join(ann_xml)
+        + "\n    </passage>\n"
+        "  </document>\n"
+        "</collection>\n"
+    )
+    (FIXTURES / "bioc").mkdir(exist_ok=True)
+    (FIXTURES / "bioc" / "pubtator_sample.bioc").write_text(bioc, encoding="utf-8")
+
+
+def write_jsonl_ner() -> None:
+    """PolymerAbstracts flavour: JSONL of {"words": [...], "ner": [...]};
+    consecutive same-label tokens form one span."""
+    rows = [
+        {
+            "words": ["Low-density", "polyethylene", "nanofibers", "were", "made",
+                      "with", "MWCNTs", "."],
+            "ner": ["POLYMER", "POLYMER", "O", "O", "O", "O", "ORGANIC", "O"],
+        },
+        {
+            "words": ["TiO2", "filled", "epoxy", "was", "cured", "."],
+            "ner": ["INORGANIC", "O", "POLYMER", "O", "O", "O"],
+        },
+    ]
+    (FIXTURES / "jsonl_ner").mkdir(exist_ok=True)
+    (FIXTURES / "jsonl_ner" / "sample.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+    )
+
+
 def main() -> None:
     write_brat()
     write_bioc()
+    write_bioc_pubtator()
     write_conll()
     write_matscholar()
+    write_jsonl_ner()
     print("fixtures written to", FIXTURES)
 
 

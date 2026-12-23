@@ -5,6 +5,8 @@ from chemmind.training.data import (
     build_dataset_ids,
     collate_fn,
     make_dataloader,
+    split_by_column,
+    split_for_training,
     split_rows,
 )
 from chemmind.training.losses import masked_focal_loss, mention_bce_loss
@@ -22,5 +24,7 @@ __all__ = [
     "masked_focal_loss",
     "make_dataloader",
     "mention_bce_loss",
+    "split_by_column",
+    "split_for_training",
     "split_rows",
 ]

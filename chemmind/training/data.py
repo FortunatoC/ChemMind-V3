@@ -51,6 +51,24 @@ def split_rows(
     return train, val
 
 
+def split_by_column(rows: Sequence[dict]) -> tuple[list[dict], list[dict]]:
+    """Split by the ingestion-stamped ``split`` column (document-level hash
+    split). Rows without the column default to train (pre-v2 snapshots)."""
+    train = [row for row in rows if row.get("split") != "val"]
+    val = [row for row in rows if row.get("split") == "val"]
+    return train, val
+
+
+def split_for_training(
+    rows: Sequence[dict], val_ratio: float, seed: int
+) -> tuple[list[dict], list[dict]]:
+    """val_ratio > 0: seeded random split (explicit override);
+    val_ratio == 0: ingestion-stamped ``split`` column (default)."""
+    if val_ratio > 0:
+        return split_rows(rows, val_ratio, seed)
+    return split_by_column(rows)
+
+
 def build_dataset_ids(rows: Sequence[dict], extra: Sequence[str] = ()) -> dict[str, int]:
     """Stable name -> bias-table index map (sorted; extra names appended)."""
     names = sorted({row["dataset"] for row in rows} | set(extra))
@@ -90,6 +108,7 @@ def collate_fn(
     mention_targets = torch.zeros((b, t), dtype=torch.float32)
     token_mask = torch.zeros((b, t), dtype=torch.bool)
     weights = torch.zeros(b, dtype=torch.float32)
+    class_mask = torch.zeros(b, NUM_CLASSES, dtype=torch.float32)
     dataset_id = torch.zeros(b, dtype=torch.long)
     gold_triples: list[frozenset] = []
 
@@ -103,9 +122,16 @@ def collate_fn(
             byte_ids[i, j, : len(bb)] = torch.tensor(bb, dtype=torch.long)
         weights[i] = float(row["tier_weight"])
         dataset_id[i] = dataset_ids.get(row["dataset"], num_dataset_biases)
+        dm = row.get("dataset_mask")
+        if dm is not None and len(dm) == NUM_CLASSES:
+            class_mask[i] = torch.as_tensor(dm, dtype=torch.float32)
+        else:
+            class_mask[i] = 1.0  # pre-v2 rows: supervise all classes
 
         for ts, te, labels in zip(row["span_starts"], row["span_ends"], row["span_labels"]):
             ts, te = int(ts), int(te)
+            if not labels:
+                continue  # explicit hard negative: zero targets, never a mention
             length = te - ts
             mention_targets[i, ts:te] = 1.0
             if length > l_max:
@@ -129,6 +155,7 @@ def collate_fn(
         "mention_targets": mention_targets,
         "token_mask": token_mask,
         "weights": weights,
+        "class_mask": class_mask,
         "dataset_id": dataset_id,
         "gold_triples": gold_triples,
     }

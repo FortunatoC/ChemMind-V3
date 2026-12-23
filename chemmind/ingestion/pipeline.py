@@ -28,7 +28,7 @@ from chemmind.checkpoint import atomic_write_json
 from chemmind.config import PipelineConfig
 from chemmind.ingestion.adapters import RawAnnotation, RawDoc, parse_source
 from chemmind.ingestion.dedup import dedup_docs
-from chemmind.taxonomy import CLASSES, tier_weight
+from chemmind.taxonomy import CLASSES, dataset_mask, tier_weight
 from chemmind.text import (
     is_solvent_stopword,
     normalize_unicode,
@@ -52,6 +52,8 @@ EXAMPLE_SCHEMA = pa.schema(
         ("span_ends", pa.list_(pa.int32())),
         ("span_labels", pa.list_(pa.list_(pa.string()))),
         ("tier_weight", pa.float64()),
+        ("split", pa.string()),
+        ("dataset_mask", pa.list_(pa.int8())),
     ]
 )
 
@@ -87,7 +89,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
 
     payload = json.dumps(
         {
-            "schema": 1,
+            "schema": 2,
             "pipe_cfg": pipe_cfg.to_dict(),
             "sources": [
                 {"dataset": s.dataset, "fmt": s.fmt, "path": s.path, "hf_repo": s.hf_repo}
@@ -99,7 +101,26 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
     )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:6]
     day = datetime.date.today().strftime("%Y.%m.%d")
-    return f"s1_{day}_{digest}"
+    return f"s2_{day}_{digest}"
+
+
+def _doc_split(dataset: str, text: str, pipe_cfg: PipelineConfig) -> str:
+    """Deterministic document-level train/val split.
+
+    SHA-256 of the normalized (unicode-folded, lowercased) document text maps
+    to a [0, 10000) bucket; below the dataset's validation quota -> "val".
+    Whole documents (all their sentences) share the split, so no document
+    leaks across train/val.
+    """
+    quota = pipe_cfg.val_fraction_overrides.get(
+        dataset.strip().lower(), pipe_cfg.val_fraction
+    )
+    if quota <= 0.0:
+        return "train"
+    norm = normalize_unicode(text).lower()
+    digest = hashlib.sha256(norm.encode("utf-8")).hexdigest()
+    bucket = int(digest[:8], 16) % 10_000
+    return "val" if bucket < round(quota * 10_000) else "train"
 
 
 def _map_annotations(
@@ -109,9 +130,16 @@ def _map_annotations(
     sent_offset: int,
     sent_len: int,
     stats: dict[str, int],
+    dataset: str,
 ) -> tuple[list[tuple[int, int, tuple[str, ...]]], list[dict]]:
     """Char-anchored annotations -> (sentence-local char spans with classes,
-    conflict records). Spans overlapping the sentence are clipped to it."""
+    conflict records). Spans overlapping the sentence are clipped to it.
+
+    A raw label present in ``label_map`` with an empty class tuple is an
+    explicit hard negative: the span is kept with zero target classes.
+    Raw labels absent from the map are dropped (``dropped_unmapped``).
+    Conflict records carry dataset + raw label + target class (or ``NEG``).
+    """
     out: list[tuple[int, int, tuple[str, ...]]] = []
     conflicts: list[dict] = []
     for ann in annotations:
@@ -122,20 +150,33 @@ def _map_annotations(
         ce = min(ce, sent_offset + sent_len)
         if ce <= cs:
             continue
-        mapped: set[str] = set()
+        explicit: list[tuple[str, tuple[str, ...]]] = []
         for lbl in raw_labels:
-            for cls in label_map.get(str(lbl).strip().upper(), ()):
-                mapped.add(cls)
-        if not mapped:
+            key = str(lbl).strip().upper()
+            if key in label_map:
+                explicit.append((key, label_map[key]))
+        if not explicit:
             stats["dropped_unmapped"] = stats.get("dropped_unmapped", 0) + 1
             continue
         local_surface = text[cs - sent_offset : ce - sent_offset].strip()
         if is_solvent_stopword(local_surface):
             stats["dropped_stopwords"] = stats.get("dropped_stopwords", 0) + 1
             continue
-        out.append((cs - sent_offset, ce - sent_offset, tuple(sorted(mapped))))
-        for cls in sorted(mapped):
-            conflicts.append({"surface": local_surface, "class": cls})
+        mapped: set[str] = set()
+        for raw, classes in explicit:
+            mapped.update(classes)
+            for cls in sorted(classes):
+                conflicts.append(
+                    {"surface": local_surface, "class": cls, "dataset": dataset, "raw": raw}
+                )
+            if not classes:
+                conflicts.append(
+                    {"surface": local_surface, "class": "NEG", "dataset": dataset, "raw": raw}
+                )
+        if mapped:
+            out.append((cs - sent_offset, ce - sent_offset, tuple(sorted(mapped))))
+        else:
+            out.append((cs - sent_offset, ce - sent_offset, ()))
     return out, conflicts
 
 
@@ -169,6 +210,8 @@ def _process_doc(
     annotations = job.get("annotations", [])
     dataset = job["dataset"]
     doc_id = job.get("doc_id", "")
+    split = _doc_split(dataset, text, pipe_cfg)
+    dmask = list(dataset_mask(dataset))
 
     rows: list[dict] = []
     conflicts: list[dict] = []
@@ -178,7 +221,7 @@ def _process_doc(
         if not sent_tokens:
             continue
         spans, sent_conflicts = _map_annotations(
-            sent.text, annotations, label_map, sent.char_offset, len(sent.text), stats
+            sent.text, annotations, label_map, sent.char_offset, len(sent.text), stats, dataset
         )
         conflicts.extend(sent_conflicts)
         # char span -> token span, then merge labels of identical token spans.
@@ -211,6 +254,8 @@ def _process_doc(
                 span_starts.append(lts)
                 span_ends.append(lte)
                 span_labels.append(list(classes))
+                if not classes:
+                    stats["hard_negative_spans"] += 1
             buckets, byte_ids = token_features(
                 chunk_tokens,
                 num_buckets=100_000,
@@ -233,6 +278,8 @@ def _process_doc(
                     "span_ends": span_ends,
                     "span_labels": span_labels,
                     "tier_weight": tier_weight(dataset),
+                    "split": split,
+                    "dataset_mask": dmask,
                 }
             )
     return {"examples": rows, "conflicts": conflicts, "stats": dict(stats)}
@@ -316,7 +363,11 @@ def ingest(
                 all_docs.extend(parse_source(s.fmt, s.path, s.dataset))
     for s in sources:
         if s.hf_repo:
-            all_docs.extend(download_hf_docs(s.hf_repo, max_docs=max_docs_per_source))
+            # dataset=s.dataset: tier weights and the per-dataset output dir key
+            # on the spec name (e.g. "bc5cdr"), not the HF repo id.
+            all_docs.extend(
+                download_hf_docs(s.hf_repo, max_docs=max_docs_per_source, dataset=s.dataset)
+            )
 
     n_docs_in = len(all_docs)
 
@@ -374,7 +425,7 @@ def ingest(
     atomic_write_json(conflicts, out_dir / "conflicts.json")
     atomic_write_json(
         {
-            "schema": 1,
+            "schema": 2,
             "pipe_cfg": pipe_cfg.to_dict(),
             "n_docs_in": n_docs_in,
             "n_docs_kept": len(kept),
@@ -405,14 +456,30 @@ def load_examples(snapshot_dir: str | Path) -> list[dict]:
 
 
 def aggregate_conflicts(conflict_records: Sequence[dict], top_n: int) -> list[dict]:
-    """Top-N surface forms annotated with >1 class across the corpus."""
-    by_surface: dict[str, dict] = defaultdict(lambda: {"classes": set(), "n": 0})
+    """Top-N surface forms annotated with >1 target across the corpus.
+
+    Targets are class names plus the pseudo-class ``NEG`` (explicit hard
+    negatives), so a surface that is a chemical in one dataset and a hard
+    negative in another is reported. Entries carry per-annotation ``targets``
+    detail (dataset + raw label + target class).
+    """
+    by_surface: dict[str, dict] = defaultdict(
+        lambda: {"classes": set(), "n": 0, "targets": []}
+    )
     for rec in conflict_records:
         entry = by_surface[rec["surface"]]
         entry["classes"].add(rec["class"])
         entry["n"] += 1
+        entry["targets"].append(
+            {"dataset": rec.get("dataset", "?"), "raw": rec.get("raw", "?"), "class": rec["class"]}
+        )
     multi = [
-        {"surface": s, "classes": sorted(e["classes"]), "n_annotations": e["n"]}
+        {
+            "surface": s,
+            "classes": sorted(e["classes"]),
+            "n_annotations": e["n"],
+            "targets": e["targets"],
+        }
         for s, e in by_surface.items()
         if len(e["classes"]) > 1
     ]
@@ -425,11 +492,13 @@ def download_hf_docs(
     split: str = "train",
     text_col: str = "text",
     max_docs: int | None = None,
+    dataset: str | None = None,
 ) -> list[RawDoc]:
     """HF datasets download (network; ``HF_TOKEN`` must be in the environment).
 
     Handles the common entity shapes: ``entities`` as dict-of-lists or list of
-    dicts with ``start``/``end``/``label`` (or ``type``).
+    dicts with ``start``/``end``/``label`` (or ``type``). ``dataset`` names the
+    tier bucket/output dir (defaults to ``repo_id``).
     """
     from datasets import load_dataset  # lazy: import requires HF_TOKEN injected
 
@@ -459,7 +528,7 @@ def download_hf_docs(
         docs.append(
             RawDoc(
                 text=text,
-                dataset=repo_id,
+                dataset=dataset or repo_id,
                 doc_id=str(i),
                 annotations=[RawAnnotation(s, e, lbls) for (s, e, lbls) in annotations],
             )

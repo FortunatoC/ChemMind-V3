@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<collection>
+  <document>
+    <id>227508</id>
+    <passage>
+      <infon key="type">title</infon>
+      <text>Naloxone reverses the antihypertensive effect of clonidine.</text>
+    <annotation id='0'>
+      <infon key="type">Chemical</infon>
+      <location offset='0' length='8' />
+      <text>Naloxone</text>
+    </annotation>
+    <annotation id='1'>
+      <infon key="type">Chemical</infon>
+      <location offset='49' length='9' />
+      <text>clonidine</text>
+    </annotation>
+    </passage>
+  </document>
+</collection>

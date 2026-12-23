@@ -57,3 +57,17 @@ def test_minhash_disjoint_texts_zero_similarity():
 def test_exact_hash_differs_for_distinct():
     assert exact_hash("abc") != exact_hash("abd")
     assert exact_hash("abc") == exact_hash("abc")
+
+
+def test_minhash_multi_block_no_oob(monkeypatch):
+    """Regression: vocab larger than one shingle block must not index OOB."""
+    from chemmind.ingestion import dedup as dedup_mod
+
+    monkeypatch.setattr(dedup_mod, "_BLOCK", 3)
+    texts = [" ".join(f"t{i}" for i in range(k, k + 8)) for k in range(4)]
+    sigs = minhash_signatures(texts, num_hashes=16)
+    assert sigs.shape == (4, 16)
+    # distinct docs stay below the dedup threshold; identical texts stay 1.0
+    assert estimated_jaccard(sigs[0], sigs[3]) < 0.8
+    sigs2 = minhash_signatures(["a b c d e f g h"] * 2, num_hashes=16)
+    assert estimated_jaccard(sigs2[0], sigs2[1]) == 1.0

@@ -13,7 +13,7 @@ from chemmind.checkpoint import atomic_write_json, torch_load
 from chemmind.config import ModelConfig, TrainConfig
 from chemmind.ingestion.pipeline import load_examples
 from chemmind.model.network import ChemMindNet
-from chemmind.training.data import ExampleStore, build_dataset_ids, split_rows
+from chemmind.training.data import ExampleStore, build_dataset_ids, split_for_training
 from chemmind.training.replay import ExperienceReplayBuffer, build_replay_rows
 from chemmind.training.trainer import Trainer
 
@@ -38,7 +38,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=2e-3)
     parser.add_argument("--ft-lr", type=float, default=2e-4)
-    parser.add_argument("--val-ratio", type=float, default=0.2)
+    parser.add_argument("--val-ratio", type=float, default=0.0,
+                        help="0 = ingestion-stamped split column (default); "
+                        ">0 = seeded random split override")
+    parser.add_argument("--pos-weight", default=None,
+                        help="comma-separated per-class positive weights "
+                        "(ORGANIC,INORGANIC,POLYMER,CHEM_OR_MAT), e.g. 1,1,3,3")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--num-workers", type=int, default=None)
@@ -53,7 +58,13 @@ def main(argv: list[str] | None = None) -> int:
     if not rows:
         print(f"error: no examples in {args.data}", file=sys.stderr)
         return 2
-    train_rows, val_rows = split_rows(rows, args.val_ratio, args.seed)
+    pos_weight = None
+    if args.pos_weight:
+        pos_weight = tuple(float(x) for x in args.pos_weight.split(","))
+        if len(pos_weight) != 4:
+            print("error: --pos-weight needs exactly 4 values", file=sys.stderr)
+            return 2
+    train_rows, val_rows = split_for_training(rows, args.val_ratio, args.seed)
     dataset_ids = build_dataset_ids(rows)
 
     mode = resolve_mode(args.mode, args.run_root)
@@ -67,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         save_every_steps=args.save_every,
         num_workers=args.num_workers,
         device=args.device,
+        pos_weight=pos_weight,
     )
     if args.replay is not None and args.replay.exists():
         buffer = ExperienceReplayBuffer(args.replay)
@@ -86,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
             "dataset_ids": dataset_ids,
             "seed": args.seed,
             "val_ratio": args.val_ratio,
+            "split_mode": "random" if args.val_ratio > 0 else "column",
             "model_cfg": ModelConfig().to_dict(),
         },
         run_dir / "meta.json",

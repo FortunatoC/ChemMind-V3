@@ -13,7 +13,12 @@ from chemmind.cli.common import bootstrap, latest_run_dir
 from chemmind.config import ModelConfig, TrainConfig
 from chemmind.ingestion.pipeline import load_examples
 from chemmind.model.network import ChemMindNet
-from chemmind.training.data import ExampleStore, build_dataset_ids, make_dataloader, split_rows
+from chemmind.training.data import (
+    ExampleStore,
+    build_dataset_ids,
+    make_dataloader,
+    split_for_training,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -46,7 +51,8 @@ def main(argv: list[str] | None = None) -> int:
     if not rows:
         print(f"error: no examples in {data}", file=sys.stderr)
         return 2
-    _, val_rows = split_rows(rows, float(meta.get("val_ratio", 0.2)), int(meta.get("seed", 42)))
+    val_ratio = float(meta.get("val_ratio", 0.0) or 0.0)
+    _, val_rows = split_for_training(rows, val_ratio, int(meta.get("seed", 42)))
     dataset_ids = {k: int(v) for k, v in meta["dataset_ids"].items()}
     model_cfg = ModelConfig.from_dict(meta.get("model_cfg", {})) if "model_cfg" in meta else ModelConfig()
 

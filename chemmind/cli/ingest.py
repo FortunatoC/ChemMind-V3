@@ -22,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         required=True,
         metavar="DATASET:FMT:PATH",
-        help="repeatable; FMT in {brat,bioc,conll,matscholar_json,parquet}; "
+        help="repeatable; FMT in {brat,bioc,conll,matscholar_json,jsonl_ner,parquet}; "
         "or DATASET:hf:REPO_ID for Hugging Face downloads",
     )
     parser.add_argument("--out", type=Path, default=None,
@@ -35,7 +35,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--num-hashes", type=int, default=128)
     parser.add_argument("--chunk-size", type=int, default=5000)
     parser.add_argument("--label-map", action="append", default=None,
-                        metavar="DATASET:RAW=CLASS1,CLASS2;RAW2=CLASS3")
+                        metavar="DATASET:RAW=CLASS1,CLASS2;RAW2=CLASS3",
+                        help="repeatable; 'RAW=' (empty class list) marks the raw "
+                        "label as an explicit hard negative (span kept, zero targets); "
+                        "unlisted raw labels are dropped")
     parser.add_argument("--max-docs", type=int, default=None,
                         help="cap docs per HF source (smoke runs)")
     args = parser.parse_args(argv)

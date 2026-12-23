@@ -63,6 +63,7 @@ class TrainConfig:
     focal_alpha: float = 0.25
     focal_gamma: float = 2.0
     mention_loss_weight: float = 0.2
+    pos_weight: tuple[float, float, float, float] | None = None  # per-class positive weight (focal loss)
     num_workers: int | None = None  # None -> min(8, cpu_count // 2)
     device: str = "auto"  # auto | cuda | cpu
 
@@ -79,10 +80,15 @@ class TrainConfig:
         return "cuda" if torch.cuda.is_available() else "cpu"
 
     def to_dict(self) -> dict[str, Any]:
-        return dict(self.__dict__)
+        d = dict(self.__dict__)
+        d["pos_weight"] = list(d["pos_weight"]) if d["pos_weight"] is not None else None
+        return d
 
     @staticmethod
     def from_dict(d: dict[str, Any]) -> "TrainConfig":
+        d = dict(d)
+        if d.get("pos_weight") is not None:
+            d["pos_weight"] = tuple(d["pos_weight"])
         known = {f for f in TrainConfig.__dataclass_fields__}  # type: ignore[attr-defined]
         return TrainConfig(**{k: v for k, v in d.items() if k in known})
 
@@ -118,6 +124,10 @@ class PipelineConfig:
     num_hashes: int = 128
     top_conflicts: int = 20
     chunk_size: int = 5000  # docs per ingestion chunk checkpoint
+    val_fraction: float = 0.10  # default validation quota (doc-level hash split)
+    val_fraction_overrides: dict[str, float] = field(
+        default_factory=lambda: {"polymerabstracts": 0.20}
+    )
 
     def to_dict(self) -> dict[str, Any]:
         return dict(self.__dict__)

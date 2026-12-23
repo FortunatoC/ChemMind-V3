@@ -1,0 +1,2 @@
+{"words": ["Low-density", "polyethylene", "nanofibers", "were", "made", "with", "MWCNTs", "."], "ner": ["POLYMER", "POLYMER", "O", "O", "O", "O", "ORGANIC", "O"]}
+{"words": ["TiO2", "filled", "epoxy", "was", "cured", "."], "ner": ["INORGANIC", "O", "POLYMER", "O", "O", "O"]}

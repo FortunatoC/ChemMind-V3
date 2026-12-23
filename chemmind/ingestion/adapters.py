@@ -1,9 +1,9 @@
 """Source-format adapters (ADR-1): raw sources -> :class:`RawDoc`.
 
 Formats are forced by each dataset's license/distribution (BRAT for ChEMU,
-BioC for BC5CDR, JSON for Matscholar, Parquet for PolymerAbstracts). Parsers
-are plain functions in a registry; labels stay RAW here and are mapped to the
-taxonomy by the pipeline.
+BioC/PubTator for BC5CDR, CoNLL-BIO for Matscholar, words+ner JSONL for
+PolymerAbstracts). Parsers are plain functions in a registry; labels stay RAW
+here and are mapped to the taxonomy by the pipeline.
 """
 
 from __future__ import annotations
@@ -71,10 +71,12 @@ def parse_brat_dir(directory: str | Path) -> list[RawDoc]:
 
 
 def parse_bioc_file(path: str | Path) -> list[RawDoc]:
-    """BioC XML: passages with ``<plain>`` body text and ``<annotation>`` offsets.
+    """BioC XML passages with text + offset annotations.
 
-    Supports both annotation shapes: ``<offset>s</offset><len>n</len>`` and
-    ``<offset>s</offset><offset>e</offset>``.
+    Supports BioC 3.0 (``<text><plain>``; ``<annotation type=...>`` with
+    ``<offset>``/``<len>`` or two ``<offset>``s) and the PubTator-derived
+    BC5CDR flavour (direct ``<text>`` node, ``<infon key="type">`` labels,
+    ``<location offset='s' length='n'/>``).
     """
     path = Path(path)
     tree = ET.parse(path)
@@ -84,26 +86,36 @@ def parse_bioc_file(path: str | Path) -> list[RawDoc]:
         text_node = passage.find("text")
         if text_node is None:
             continue
-        text = "".join((p.text or "") for p in text_node.iter("plain"))
+        plains = list(text_node.iter("plain"))
+        text = "".join((p.text or "") for p in plains) if plains else (text_node.text or "")
         annotations: list[RawAnnotation] = []
         # <annotations> is a sibling of <text> inside <passage>: iterate the
         # whole passage subtree.
         for ann in passage.iter("annotation"):
             label = ann.get("type", "")
+            if not label:
+                for infon in ann.iter("infon"):
+                    if infon.get("key") == "type":
+                        label = (infon.text or "").strip()
+                        break
+            start: int | None = None
+            end: int | None = None
             offsets = [int(o.text) for o in ann.iter("offset") if o.text and o.text.isdigit()]
             length_nodes = [int(o.text) for o in ann.iter("len") if o.text and o.text.isdigit()]
-            if not offsets:
-                continue
             if len(offsets) >= 2:
                 start, end = offsets[0], offsets[1]
-            elif length_nodes:
+            elif offsets and length_nodes:
                 start, end = offsets[0], offsets[0] + length_nodes[0]
-            else:
+            if start is None:
+                for loc in ann.iter("location"):
+                    off, ln = loc.get("offset"), loc.get("length")
+                    if off is not None and ln is not None and off.isdigit() and ln.isdigit():
+                        start, end = int(off), int(off) + int(ln)
+                        break
+            if start is None or end is None or end <= start:
                 continue
-            if end > start:
-                annotations.append(RawAnnotation(start, end, (label,)))
-        docs.append(RawDoc(text=text, dataset=path.stem, annotations=annotations,
-                           doc_id=f"{path.stem}:{len(docs)}"))
+            annotations.append(RawAnnotation(start, end, (label,)))
+        docs.append(RawDoc(text=text, dataset=path.stem, annotations=annotations, doc_id=f"{path.stem}:{len(docs)}"))
     return docs
 
 
@@ -189,6 +201,59 @@ def parse_matscholar_json(path: str | Path) -> list[RawDoc]:
     return docs
 
 
+def parse_jsonl_ner(path: str | Path) -> list[RawDoc]:
+    """JSONL with ``words`` + ``ner`` per line (PolymerAbstracts, Shetty 2023).
+
+    Tags are bare type names or BIO; consecutive tokens sharing the same core
+    label form one span. One line = one document.
+    """
+    path = Path(path)
+    docs: list[RawDoc] = []
+    for i, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+        line = line.strip()
+        if not line:
+            continue
+        obj = json.loads(line)
+        words = obj.get("words") or []
+        tags = obj.get("ner") or []
+        if not words:
+            continue
+        text = " ".join(words)
+        offsets: list[tuple[int, int]] = []
+        pos = 0
+        for w in words:
+            start = text.index(w, pos)
+            offsets.append((start, start + len(w)))
+            pos = start + len(w)
+        annotations: list[RawAnnotation] = []
+        cur_label: str | None = None
+        cur_start = cur_end = -1
+        for j, tag in enumerate(tags[: len(words)]):
+            core = tag.split("-")[-1] if "-" in tag else tag
+            if not core or core.upper() == "O":
+                if cur_label is not None:
+                    annotations.append(
+                        RawAnnotation(offsets[cur_start][0], offsets[cur_end][1], (cur_label,))
+                    )
+                    cur_label = None
+                continue
+            if cur_label != core:
+                if cur_label is not None:
+                    annotations.append(
+                        RawAnnotation(offsets[cur_start][0], offsets[cur_end][1], (cur_label,))
+                    )
+                cur_label, cur_start, cur_end = core, j, j
+            else:
+                cur_end = j
+        if cur_label is not None:
+            annotations.append(
+                RawAnnotation(offsets[cur_start][0], offsets[cur_end][1], (cur_label,))
+            )
+        docs.append(RawDoc(text=text, dataset=path.stem, annotations=annotations,
+                           doc_id=f"{path.stem}:{i}"))
+    return docs
+
+
 def parse_parquet_rows(path: str | Path) -> list[RawDoc]:
     """Re-ingest processed Parquet (columns: ``text``, ``span_starts``,
     ``span_ends``, ``span_labels``). Idempotent re-entry point."""
@@ -219,6 +284,7 @@ ADAPTERS: dict[str, AdapterFn] = {
     "bioc": parse_bioc_file,
     "conll": parse_conll_file,
     "matscholar_json": parse_matscholar_json,
+    "jsonl_ner": parse_jsonl_ner,
     "parquet": parse_parquet_rows,
 }
 

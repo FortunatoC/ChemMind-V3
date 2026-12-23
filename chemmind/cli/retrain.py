@@ -20,7 +20,12 @@ from chemmind.release import build_release, load_current_manifest
 from chemmind.retrain import RetrainPolicy, decide_mode, quality_gate
 from chemmind.taxonomy import CLASSES
 from chemmind.text import SOLVENT_STOPWORDS
-from chemmind.training.data import ExampleStore, build_dataset_ids, make_dataloader, split_rows
+from chemmind.training.data import (
+    ExampleStore,
+    build_dataset_ids,
+    make_dataloader,
+    split_for_training,
+)
 from chemmind.training.replay import ExperienceReplayBuffer, build_replay_rows
 from chemmind.training.trainer import Trainer
 
@@ -34,7 +39,7 @@ def _quick_eval_current_f1(
         model_cfg = ModelConfig.from_dict(ckpt.get("config", {}).get("model", {}))
         model = ChemMindNet(model_cfg)
         model.load_state_dict(ckpt["model"])
-        _, val_rows = split_rows(rows, val_ratio, seed)
+        _, val_rows = split_for_training(rows, val_ratio, seed)
         dataset_ids = build_dataset_ids(rows)
         train_cfg = TrainConfig(batch_size=64, num_workers=0, device=device)
         val_loader = make_dataloader(
@@ -70,7 +75,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=2e-3)
     parser.add_argument("--ft-lr", type=float, default=2e-4)
-    parser.add_argument("--val-ratio", type=float, default=0.2)
+    parser.add_argument("--val-ratio", type=float, default=0.0,
+                        help="0 = ingestion-stamped split column (default); "
+                        ">0 = seeded random split override")
+    parser.add_argument("--pos-weight", default=None,
+                        help="comma-separated per-class positive weights "
+                        "(ORGANIC,INORGANIC,POLYMER,CHEM_OR_MAT), e.g. 1,1,3,3")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--num-workers", type=int, default=0)
@@ -93,7 +103,13 @@ def main(argv: list[str] | None = None) -> int:
     if not rows:
         print(f"error: no examples in {args.data}", file=sys.stderr)
         return 2
-    train_rows, val_rows = split_rows(rows, args.val_ratio, args.seed)
+    pos_weight = None
+    if args.pos_weight:
+        pos_weight = tuple(float(x) for x in args.pos_weight.split(","))
+        if len(pos_weight) != 4:
+            print("error: --pos-weight needs exactly 4 values", file=sys.stderr)
+            return 2
+    train_rows, val_rows = split_for_training(rows, args.val_ratio, args.seed)
     dataset_ids = build_dataset_ids(rows)
 
     # -- mode trigger (spec §3 step 2) --
@@ -128,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         device=args.device,
         num_workers=args.num_workers,
+        pos_weight=pos_weight,
     )
     if args.replay is not None and args.replay.exists():
         buffer = ExperienceReplayBuffer(args.replay)

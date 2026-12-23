@@ -80,3 +80,33 @@ def test_mention_bce_zero_when_all_masked():
     targets = torch.zeros(1, 3)
     loss = mention_bce_loss(logits, targets, torch.zeros(1, 3, dtype=torch.bool))
     assert loss.item() == 0.0
+
+
+def test_focal_pos_weight_upweights_class():
+    logits, targets, mask = _inputs()
+    base = masked_focal_loss(logits, targets, mask)
+    pw = torch.tensor([1.0, 1.0, 4.0, 1.0])
+    weighted = masked_focal_loss(logits, targets, mask, pos_weight=pw)
+    assert weighted.item() > base.item()  # class-2 positive term scaled x4
+
+
+def test_focal_pos_weight_ones_equals_base():
+    logits, targets, mask = _inputs()
+    assert torch.allclose(
+        masked_focal_loss(logits, targets, mask, pos_weight=torch.ones(4)),
+        masked_focal_loss(logits, targets, mask),
+    )
+
+
+def test_focal_class_mask_removes_supervision():
+    logits, targets, mask = _inputs()
+    cm = torch.ones(2, 4)
+    cm[:, 2] = 0.0
+    masked = masked_focal_loss(logits, targets, mask, class_mask=cm)
+    base = masked_focal_loss(logits, targets, mask)
+    assert not torch.allclose(masked, base)
+    # zeroing a whole example's supervision lowers the masked mean
+    cm2 = torch.ones(2, 4)
+    cm2[1, :] = 0.0
+    only0 = masked_focal_loss(logits, targets, mask, class_mask=cm2)
+    assert only0.item() < base.item()

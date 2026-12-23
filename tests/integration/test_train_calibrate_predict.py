@@ -131,6 +131,7 @@ def test_cli_end_to_end_in_process(tmp_path):
             "--data", str(data), "--run-root", str(runs), "--mode", "full",
             "--epochs", "1", "--batch-size", "4", "--device", "cpu",
             "--num-workers", "0", "--save-every", "2",
+            "--val-ratio", "0.34",  # fixture = 1 doc; stamped split would starve val
         ])
     assert rc == 0
     run_dir = Path(json.loads(buf.getvalue())["run_dir"])
@@ -153,6 +154,7 @@ def test_cli_end_to_end_in_process(tmp_path):
             "--data", str(data), "--run-root", str(runs), "--artifacts", str(artifacts),
             "--mode", "full", "--epochs", "1", "--batch-size", "4",
             "--device", "cpu", "--num-workers", "0",
+            "--val-ratio", "0.34",
         ])
     assert rc == 0
     retrain_report = json.loads(buf.getvalue())

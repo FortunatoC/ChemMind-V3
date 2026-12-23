@@ -83,7 +83,7 @@ def test_snapshot_name_stable_and_input_sensitive():
     cfg = PipelineConfig()
     src = [SourceSpec("bratfix", "brat", path="/x")]
     n1 = snapshot_name(cfg, src, {})
-    assert n1.startswith("s1_")
+    assert n1.startswith("s2_")
     assert snapshot_name(PipelineConfig(), src, {}) == n1
     other = [SourceSpec("other", "brat", path="/y")]
     assert snapshot_name(cfg, other, {}) != n1
@@ -94,12 +94,13 @@ def test_all_formats_ingest(tmp_path):
         SourceSpec("biocfix", "bioc", path=str(FIX / "bioc" / "sample.bioc")),
         SourceSpec("conllfix", "conll", path=str(FIX / "conll" / "sample.conll")),
         SourceSpec("matfix", "matscholar_json", path=str(FIX / "matscholar" / "sample.json")),
+        SourceSpec("jsonlfix", "jsonl_ner", path=str(FIX / "jsonl_ner" / "sample.jsonl")),
     ]
     out = tmp_path / "snap"
     report = ingest(sources, out, PipelineConfig(chunk_size=100), n_proc=1)
-    assert report.n_examples >= 3
+    assert report.n_examples >= 4
     rows = load_examples(out)
-    assert {r["dataset"] for r in rows} == {"biocfix", "conllfix", "matfix"}
+    assert {r["dataset"] for r in rows} == {"biocfix", "conllfix", "matfix", "jsonlfix"}
 
     bioc_spans = [lbl for r in rows if r["dataset"] == "biocfix"
                   for lbl in r["span_labels"]]
@@ -110,3 +111,87 @@ def test_all_formats_ingest(tmp_path):
     mat_spans = [lbl for r in rows if r["dataset"] == "matfix"
                  for lbl in r["span_labels"]]
     assert ["POLYMER"] in mat_spans  # Polystyrene
+    jsonl_spans = [lbl for r in rows if r["dataset"] == "jsonlfix"
+                   for lbl in r["span_labels"]]
+    assert ["POLYMER"] in jsonl_spans and ["ORGANIC"] in jsonl_spans
+
+
+def test_hf_source_uses_spec_dataset_name_for_tier(tmp_path, monkeypatch):
+    """download_hf_docs must tag docs with the spec dataset name, so tier
+    weights and the output dir key on 'bc5cdr', not the HF repo id."""
+    from chemmind.ingestion import pipeline as pl
+
+    def fake_download(repo_id, **kwargs):
+        assert kwargs.get("dataset") == "bc5cdr"
+        return [
+            pl.RawDoc(
+                text="TiO2 is an inorganic material.",
+                dataset=kwargs.get("dataset") or repo_id,  # mirrors real behavior
+                doc_id="0",
+                annotations=[pl.RawAnnotation(0, 3, ("INORGANIC",))],
+            )
+        ]
+
+    monkeypatch.setattr(pl, "download_hf_docs", fake_download)
+    out = tmp_path / "snap"
+    report = pl.ingest(
+        [pl.SourceSpec("bc5cdr", "hf", hf_repo="bigbio/bc5cdr")],
+        out,
+        PipelineConfig(),
+        n_proc=1,
+    )
+    assert report.n_docs_kept == 1
+    assert dataset_complete(out, "bc5cdr")
+    rows = load_examples(out)
+    assert rows and {r["dataset"] for r in rows} == {"bc5cdr"}
+    assert all(r["tier_weight"] == 0.25 for r in rows)  # bc5cdr is tier 3
+
+
+def test_hard_negative_and_dataset_mask_columns(tmp_path):
+    """RAW= (empty class list) keeps the span as an explicit hard negative."""
+    d = tmp_path / "brat"
+    d.mkdir()
+    (d / "sample.txt").write_text("Aspirin treats headache.", encoding="utf-8")
+    (d / "sample.ann").write_text(
+        "T1\tCHEMICAL 0 7\tAspirin\nT2\tDISEASE 15 23\theadache\n", encoding="utf-8"
+    )
+    out = tmp_path / "snap"
+    report = ingest(
+        [SourceSpec("negfix", "brat", path=str(d))],
+        out,
+        PipelineConfig(),
+        label_maps={"negfix": {"CHEMICAL": (), "DISEASE": ()}},
+        n_proc=1,
+    )
+    rows = load_examples(out)
+    assert len(rows) == 1
+    # both annotations kept as explicit hard negatives (empty label lists)
+    assert rows[0]["span_labels"] == [[], []]
+    assert report.stats.get("hard_negative_spans") == 2
+    assert rows[0]["dataset_mask"] == [1, 1, 1, 1]  # unknown dataset -> default
+    assert rows[0]["split"] in ("train", "val")
+    # NEG-only surfaces never enter conflicts.json
+    conflicts = json.loads((out / "conflicts.json").read_text())
+    assert conflicts == []
+
+
+def test_split_and_dataset_mask_columns(tmp_path):
+    out, report = _ingest_brat(tmp_path)
+    rows = load_examples(out)
+    assert all(r["split"] in ("train", "val") for r in rows)
+    # single-doc fixture -> all rows share the document-level split
+    assert len({r["split"] for r in rows}) == 1
+    assert all(r["dataset_mask"] == [1, 1, 1, 1] for r in rows)  # unknown dataset
+    meta = json.loads((out / "snapshot_meta.json").read_text())
+    assert meta["schema"] == 2
+    assert "val_fraction" in meta["pipe_cfg"]
+
+
+def test_conflict_detail_shape(tmp_path):
+    out, report = _ingest_brat(tmp_path)
+    conflicts = json.loads((out / "conflicts.json").read_text())
+    poly = next(c for c in conflicts if c["surface"] == "polystyrene")
+    assert poly["classes"] == ["CHEM_OR_MAT", "POLYMER"]
+    targets = {(t["dataset"], t["raw"], t["class"]) for t in poly["targets"]}
+    assert ("bratfix", "POLYMER", "POLYMER") in targets
+    assert ("bratfix", "CHEM_OR_MAT", "CHEM_OR_MAT") in targets

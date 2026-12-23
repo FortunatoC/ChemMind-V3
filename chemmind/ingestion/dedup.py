@@ -56,7 +56,9 @@ def minhash_signatures(texts: Sequence[str], num_hashes: int = 128) -> np.ndarra
         )
         # Map global shingle indices -> block-local column indices.
         for doc_i, shingles in enumerate(shingle_sets):
-            local = [index[s] - block_start for s in shingles if index[s] >= block_start]
+            block_end = block_start + len(block)
+            local = [index[s] - block_start for s in shingles
+                     if block_start <= index[s] < block_end]
             if not local:
                 continue
             cols = np.fromiter(local, dtype=np.int64, count=len(local))
