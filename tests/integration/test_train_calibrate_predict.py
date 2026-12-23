@@ -6,6 +6,7 @@ import json
 import contextlib
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
 
@@ -14,6 +15,7 @@ from chemmind.config import ModelConfig, PipelineConfig, TrainConfig
 from chemmind.determinism import enable_determinism
 from chemmind.ingestion import SourceSpec, ingest, load_examples
 from chemmind.model.network import ChemMindNet
+from chemmind.taxonomy import CLASSES
 from chemmind.training.data import (
     ExampleStore,
     build_dataset_ids,
@@ -192,3 +194,36 @@ def test_console_scripts_registered():
         "chemmind-ingest", "chemmind-train", "chemmind-calibrate",
         "chemmind-retrain", "chemmind-predict",
     } <= names
+
+def test_calibrate_reproduces_trainer_validate(tmp_path):
+    # Regression (cloud-run bug): calibrate at T=1.0 / tau=0.5 must reproduce the
+    # trainer's validation metrics EXACTLY — same decode path, same class_mask
+    # filtering, same NLL. Guards against model-loading / decode / metric drift.
+    enable_determinism(42)
+    rows = _ingest_fixture(tmp_path)
+    train_rows, val_rows = split_rows(rows, 0.34, 42)
+    dataset_ids = build_dataset_ids(rows)
+    torch.manual_seed(42)
+    model = ChemMindNet()
+    cfg = ModelConfig()
+    tcfg = TrainConfig(batch_size=4, epochs=1, num_workers=0, device="cpu")
+    trainer = Trainer(
+        model, cfg, tcfg,
+        ExampleStore(train_rows), ExampleStore(val_rows),
+        dataset_ids, tmp_path / "run",
+    )
+    # trainer.evaluate() runs with self.calib == {} -> temperature 1.0, tau 0.5.
+    m_trainer = trainer.evaluate()
+    m_calib = calibrate(
+        trainer.model, cfg, trainer.val_loader, "cpu",
+        t_grid=np.array([1.0]), tau_grid=np.array([0.5]),
+    )
+    assert m_calib["temperature"] == 1.0
+    assert all(v == pytest.approx(0.5) for v in m_calib["thresholds"].values())
+    pc_t = m_trainer["per_class"]
+    pc_c = m_calib["metrics"]["per_class"]
+    for cls in CLASSES:
+        for key in ("tp", "fp", "fn"):
+            assert pc_t[cls][key] == pc_c[cls][key], f"{cls}.{key} differs"
+    assert m_trainer["macro_f1"] == pytest.approx(m_calib["metrics"]["macro_f1"], abs=1e-9)
+    assert m_trainer["nll"] == pytest.approx(m_calib["metrics"]["nll"], abs=1e-9)

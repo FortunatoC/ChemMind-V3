@@ -207,6 +207,7 @@ class Trainer:
 
         predictions: list[frozenset] = []
         golds: list[frozenset] = []
+        class_masks: list = []  # (C,) per example, aligned with predictions
         nll_weighted = 0.0
         nll_count = 0
         autocast_on = self.device == "cuda"
@@ -229,19 +230,21 @@ class Trainer:
                     mode="threshold",
                     thresholds=tau,
                 )
+                class_mask_np = batch["class_mask"].cpu().numpy()
                 for b_idx, ents in enumerate(entities):
                     predictions.append(
                         frozenset((e.start, e.end, e.label) for e in ents)
                     )
                     golds.append(batch["gold_triples"][b_idx])
+                    class_masks.append(class_mask_np[b_idx])
                 targets_np = batch["span_targets"].cpu().numpy()
                 valid_np = batch["span_valid"].cpu().numpy()
-                nll = bce_nll(logits_np, targets_np, valid_np)
+                nll = bce_nll(logits_np, targets_np, valid_np, class_mask=class_mask_np)
                 n = int(valid_np.sum())
                 if n:
                     nll_weighted += nll * n
                     nll_count += n
-        metrics = span_f1(predictions, golds)
+        metrics = span_f1(predictions, golds, class_masks)
         metrics["nll"] = nll_weighted / max(1, nll_count)
         return metrics
 

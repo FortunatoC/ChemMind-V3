@@ -31,7 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data", type=Path, default=None,
                         help="snapshot dir (default: from run meta.json)")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
-    parser.add_argument("--max-examples", type=int, default=512)
+    parser.add_argument("--max-examples", type=int, default=0,
+                        help="cap val examples for calibration (0 = full validation set)")
     parser.add_argument("--out", type=Path, default=None,
                         help="output calib.json (default: <run>/calib.json)")
     args = parser.parse_args(argv)
@@ -67,7 +68,9 @@ def main(argv: list[str] | None = None) -> int:
         ExampleStore(val_rows), model_cfg, train_cfg, dataset_ids, shuffle=False, num_workers=0
     )
     device = train_cfg.resolved_device()
-    result = calibrate(model, model_cfg, val_loader, device, max_examples=args.max_examples)
+    model = model.to(device)  # weights must sit on the same device as the batches
+    result = calibrate(model, model_cfg, val_loader, device,
+                       max_examples=args.max_examples or None)
     out = args.out or (run_dir / "calib.json")
     write_calibration(result, out)
     print(json.dumps({"calib_path": str(out), **result}, indent=2, ensure_ascii=False))

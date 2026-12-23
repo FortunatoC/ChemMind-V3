@@ -2,25 +2,38 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 
-from chemmind.taxonomy import CLASSES
+from chemmind.taxonomy import CLASSES, CLASS_TO_INDEX
 
 
 def span_f1(
     predictions: list[frozenset[tuple[int, int, str]]],
     golds: list[frozenset[tuple[int, int, str]]],
+    class_masks: Sequence | None = None,
 ) -> dict:
     """Per-class and macro span F1 over exact (start, end, label) triples.
 
     ``predictions``/``golds``: list per example of frozensets of
     ``(start, end, label)`` token-index triples.
+
+    ``class_masks``: optional per-example (C,) 0/1 supervision mask (one entry
+    per example, aligned with ``predictions``). A (example, class) pair whose
+    mask is 0 is skipped: that dataset does not annotate the class, so a
+    prediction there is out of scope, NOT a false positive. Without this, the
+    materials-only datasets (CHEM_OR_MAT) would sink ORGANIC/INORGANIC/POLYMER
+    precision with unannotated-span false positives.
     """
     per_class: dict[str, dict[str, float]] = {}
     f1s: list[float] = []
     for cls in CLASSES:
+        c_idx = CLASS_TO_INDEX[cls]
         tp = fp = fn = 0
-        for pred, gold in zip(predictions, golds):
+        for i, (pred, gold) in enumerate(zip(predictions, golds)):
+            if class_masks is not None and float(class_masks[i][c_idx]) == 0.0:
+                continue  # class not supervised for this example
             pred_c = {(s, e) for (s, e, lbl) in pred if lbl == cls}
             gold_c = {(s, e) for (s, e, lbl) in gold if lbl == cls}
             tp += len(pred_c & gold_c)
@@ -35,9 +48,18 @@ def span_f1(
     return {"per_class": per_class, "macro_f1": float(np.mean(f1s)) if f1s else 0.0}
 
 
-def bce_nll(logits: np.ndarray, targets: np.ndarray, mask: np.ndarray) -> float:
+def bce_nll(
+    logits: np.ndarray,
+    targets: np.ndarray,
+    mask: np.ndarray,
+    class_mask: np.ndarray | None = None,
+) -> float:
     """Masked binary-cross-entropy NLL. logits/targets: (..., C); mask: (...,)
-    bool over the span axis. Invalid spans contribute nothing."""
+    bool over the span axis. Invalid spans contribute nothing.
+
+    ``class_mask``: optional (B, C) 0/1 supervision mask; classes with mask 0
+    are excluded from the per-span NLL sum (out-of-scope classes contribute
+    nothing), matching the supervised-loss masking."""
     logits = np.asarray(logits, dtype=np.float64)
     targets = np.asarray(targets, dtype=np.float64)
     mask = np.asarray(mask, dtype=bool)
@@ -46,5 +68,10 @@ def bce_nll(logits: np.ndarray, targets: np.ndarray, mask: np.ndarray) -> float:
     p = 1.0 / (1.0 + np.exp(-logits))
     p = np.clip(p, 1e-7, 1.0 - 1e-7)
     per_elem = -(targets * np.log(p) + (1.0 - targets) * np.log(1.0 - p))
+    if class_mask is not None:
+        cm = np.asarray(class_mask, dtype=np.float64)
+        if cm.ndim == 2:  # (B, C) -> (B, 1, C): broadcast over the span axis
+            cm = cm[:, None, :]
+        per_elem = per_elem * cm
     total = per_elem.sum(axis=-1)  # over classes
     return float((total * mask).sum() / mask.sum())

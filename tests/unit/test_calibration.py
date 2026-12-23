@@ -52,6 +52,7 @@ def _batch_and_model():
         "seq_len": torch.tensor([t]),
         "span_targets": span_targets,
         "span_valid": span_mask,
+        "class_mask": torch.ones((1, C), dtype=torch.float32),
         "gold_triples": [frozenset({(0, 1, "INORGANIC")})],
     }
     return StubModel(out), [batch]

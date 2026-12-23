@@ -205,6 +205,13 @@ def collate_fn(
     }
 
 
+def _worker_init(_wid: int) -> None:
+    """DataLoader worker init. Top-level (not nested) so it is picklable under
+    ``multiprocessing_context="spawn"``; a nested function raises "Can't get
+    local object" when spawn tries to pickle it. Spec: 1 thread per worker."""
+    torch.set_num_threads(1)
+
+
 def make_dataloader(
     store: ExampleStore,
     model_cfg: ModelConfig,
@@ -242,10 +249,6 @@ def make_dataloader(
         kwargs["multiprocessing_context"] = "spawn"
         kwargs["persistent_workers"] = True
         kwargs["prefetch_factor"] = 2
-
-        def _worker_init(_wid):
-            torch.set_num_threads(1)  # spec: 1 thread per worker (no thrashing)
-
         kwargs["worker_init_fn"] = _worker_init
     kwargs["pin_memory"] = torch.cuda.is_available()
     return DataLoader(store, **kwargs)

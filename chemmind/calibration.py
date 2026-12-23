@@ -27,16 +27,19 @@ def collect_val_arrays(
     model_cfg: ModelConfig,
     val_loader,
     device: str,
-    max_examples: int = 512,
+    max_examples: int | None = None,
 ) -> list[dict]:
-    """Forward the val set once; keep per-batch probs/masks/lengths/golds."""
+    """Forward the val set once; keep per-batch probs/masks/lengths/golds.
+    ``max_examples=None`` uses the FULL validation set: the T_c/tau_c grid
+    search below is numpy-only over the collected arrays, so this costs a
+    single model forward (cheap even for the whole val split)."""
     model.eval()
     batches: list[dict] = []
     seen = 0
     autocast_on = device == "cuda"
     with torch.no_grad():
         for batch in val_loader:
-            if seen >= max_examples:
+            if max_examples is not None and seen >= max_examples:
                 break
             batch = {
                 k: (v.to(device) if torch.is_tensor(v) else v) for k, v in batch.items()
@@ -51,6 +54,7 @@ def collect_val_arrays(
                     "seq_len": batch["seq_len"].cpu().numpy(),
                     "targets": batch["span_targets"].cpu().numpy(),
                     "valid": batch["span_valid"].cpu().numpy(),
+                    "class_mask": batch["class_mask"].cpu().numpy(),
                     "golds": batch["gold_triples"],
                 }
             )
@@ -63,6 +67,7 @@ def _macro_at(
 ) -> tuple[float, dict]:
     predictions: list[frozenset] = []
     golds: list[frozenset] = []
+    class_masks: list = []
     for item in batches:
         probs = 1.0 / (1.0 + np.exp(-item["logits"] / np.float32(temperature)))
         per_example = decode_threshold(
@@ -74,7 +79,8 @@ def _macro_at(
             frozenset((e.start, e.end, e.label) for e in ents) for ents in per_example
         )
         golds.extend(item["golds"])
-    result = span_f1(predictions, golds)
+        class_masks.extend(item["class_mask"])  # (C,) per example
+    result = span_f1(predictions, golds, class_masks)
     return result["macro_f1"], result
 
 
@@ -83,7 +89,7 @@ def calibrate(
     model_cfg: ModelConfig,
     val_loader,
     device: str,
-    max_examples: int = 512,
+    max_examples: int | None = None,
     t_grid: np.ndarray = T_GRID,
     tau_grid: np.ndarray = TAU_GRID,
 ) -> dict:
@@ -123,7 +129,10 @@ def calibrate(
     # NLL at the calibrated temperature (probs = sigmoid(logits / T)).
     nll_num = nll_den = 0.0
     for item in batches:
-        nll = bce_nll(item["logits"] / np.float32(best_t), item["targets"], item["valid"])
+        nll = bce_nll(
+            item["logits"] / np.float32(best_t), item["targets"], item["valid"],
+            class_mask=item["class_mask"],
+        )
         n = int(item["valid"].sum())
         nll_num += nll * n
         nll_den += n

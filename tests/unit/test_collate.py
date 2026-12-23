@@ -112,3 +112,13 @@ def test_collate_dataset_mask_column():
     del row["dataset_mask"]
     batch2 = collate_fn([row], l_max=L, max_bytes=8, dataset_ids={}, num_dataset_biases=4)
     assert batch2["class_mask"][0].tolist() == [1.0, 1.0, 1.0, 1.0]
+
+def test_worker_init_picklable_for_spawn():
+    # make_dataloader sets multiprocessing_context="spawn" when num_workers>0;
+    # spawn pickles worker_init_fn, so it must be a top-level function. The old
+    # nested def raised "Can't get local object" when a DataLoader worker started.
+    import pickle
+
+    from chemmind.training.data import _worker_init
+
+    assert callable(pickle.loads(pickle.dumps(_worker_init)))

@@ -28,6 +28,43 @@ def test_span_f1_empty_both_sides():
         "precision": 0.0, "recall": 0.0, "f1": 0.0, "tp": 0, "fp": 0, "fn": 0,
     }
 
+def test_span_f1_class_mask_excludes_unsupervised_class():
+    # Row 0 (polymerabstracts-like): ORGANIC supervised, prediction correct.
+    # Row 1 (materials-only, class_mask[ORGANIC]=0): the model still emits an
+    # ORGANIC span, but that class is out of scope -> NOT a false positive.
+    predictions = [
+        frozenset({(0, 1, "ORGANIC")}),
+        frozenset({(0, 1, "ORGANIC")}),
+    ]
+    golds = [
+        frozenset({(0, 1, "ORGANIC")}),
+        frozenset(),
+    ]
+    class_masks = [
+        np.array([1, 0, 0, 0]),  # row 0: ORGANIC supervised
+        np.array([0, 0, 0, 1]),  # row 1: CHEM_OR_MAT only
+    ]
+    unmasked = span_f1(predictions, golds)
+    assert unmasked["per_class"]["ORGANIC"]["fp"] == 1
+    assert unmasked["per_class"]["ORGANIC"]["precision"] == 0.5  # tp=1, fp=1
+    masked = span_f1(predictions, golds, class_masks)
+    assert masked["per_class"]["ORGANIC"]["tp"] == 1
+    assert masked["per_class"]["ORGANIC"]["fp"] == 0
+    assert masked["per_class"]["ORGANIC"]["precision"] == 1.0
+    assert masked["per_class"]["ORGANIC"]["f1"] == 1.0
+
+
+def test_bce_nll_class_mask_excludes_unsupervised_class():
+    # Class 1 is confidently wrong (target 0, p~0.993). Masking it out must drop
+    # the NLL to the class-0-only value log(2) (p=0.5, target 0).
+    logits = np.array([[[0.0, 5.0]]], dtype=np.float32)
+    targets = np.array([[[0.0, 0.0]]], dtype=np.float32)
+    mask = np.ones((1, 1), dtype=bool)
+    unmasked = bce_nll(logits, targets, mask)
+    masked = bce_nll(logits, targets, mask, class_mask=np.array([[1, 0]]))
+    assert masked < unmasked
+    assert masked == pytest.approx(float(np.log(2.0)), abs=1e-6)
+
 
 def test_span_f1_partial_overlap():
     # gold {(0,1)}, pred {(0,1),(1,2)} same class -> P=0.5, R=1.0, F1=2/3
