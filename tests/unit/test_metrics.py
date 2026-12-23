@@ -1,0 +1,63 @@
+"""Unit tests: span F1 + masked BCE NLL."""
+
+import numpy as np
+import pytest
+
+from chemmind.metrics import bce_nll, span_f1
+
+pytestmark = pytest.mark.unit
+
+
+def test_span_f1_hand_computed():
+    golds = [frozenset({(0, 1, "INORGANIC"), (2, 3, "POLYMER")})]
+    preds = [frozenset({(0, 1, "INORGANIC"), (5, 6, "ORGANIC")})]
+    res = span_f1(preds, golds)
+    assert res["per_class"]["INORGANIC"]["f1"] == 1.0
+    # predicted ORGANIC span has no gold counterpart -> precision 0, recall 0
+    assert res["per_class"]["ORGANIC"]["precision"] == 0.0
+    assert res["per_class"]["ORGANIC"]["recall"] == 0.0
+    assert res["per_class"]["POLYMER"]["recall"] == 0.0
+    # macro over all 4 classes: (1 + 0 + 0 + 0) / 4
+    assert abs(res["macro_f1"] - 0.25) < 1e-9
+
+
+def test_span_f1_empty_both_sides():
+    res = span_f1([frozenset()], [frozenset()])
+    assert res["macro_f1"] == 0.0
+    assert res["per_class"]["ORGANIC"] == {
+        "precision": 0.0, "recall": 0.0, "f1": 0.0, "tp": 0, "fp": 0, "fn": 0,
+    }
+
+
+def test_span_f1_partial_overlap():
+    # gold {(0,1)}, pred {(0,1),(1,2)} same class -> P=0.5, R=1.0, F1=2/3
+    golds = [frozenset({(0, 1, "ORGANIC")})]
+    preds = [frozenset({(0, 1, "ORGANIC"), (1, 2, "ORGANIC")})]
+    res = span_f1(preds, golds)
+    p = res["per_class"]["ORGANIC"]["precision"]
+    r = res["per_class"]["ORGANIC"]["recall"]
+    assert abs(p - 0.5) < 1e-9 and abs(r - 1.0) < 1e-9
+    assert abs(res["per_class"]["ORGANIC"]["f1"] - 2 / 3) < 1e-9
+
+
+def test_bce_nll_at_half_probability():
+    logits = np.zeros((1, 2, 1), dtype=np.float64)  # sigmoid(0) = 0.5
+    targets = np.array([[[1.0], [0.0]]])
+    mask_all = np.array([[True, True]])
+    # NLL = -log(0.5) = ln 2 for either target at p=0.5
+    assert abs(bce_nll(logits, targets, mask_all) - np.log(2)) < 1e-9
+
+
+def test_bce_nll_ignores_masked_positions():
+    logits = np.zeros((1, 2, 1), dtype=np.float64)
+    targets = np.array([[[1.0], [0.0]]])
+    mask_one = np.array([[True, False]])
+    # only position 0 (target 1, p=0.5) counts -> ln 2
+    assert abs(bce_nll(logits, targets, mask_one) - np.log(2)) < 1e-9
+
+
+def test_bce_nll_confident_correct_is_low():
+    logits = np.full((1, 1, 1), 10.0)  # p ~ 1
+    targets = np.array([[[1.0]]])
+    mask = np.array([[True]])
+    assert bce_nll(logits, targets, mask) < 1e-3

@@ -1,0 +1,72 @@
+"""``chemmind-calibrate`` — optimize temperature ``T_c`` and thresholds ``tau_c``."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from chemmind.calibration import calibrate, write_calibration
+from chemmind.checkpoint import read_json, torch_load
+from chemmind.cli.common import bootstrap, latest_run_dir
+from chemmind.config import ModelConfig, TrainConfig
+from chemmind.ingestion.pipeline import load_examples
+from chemmind.model.network import ChemMindNet
+from chemmind.training.data import ExampleStore, build_dataset_ids, make_dataloader, split_rows
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="chemmind-calibrate",
+        description="Calibrate T_c/tau_c on the run's validation split; writes calib.json.",
+    )
+    parser.add_argument("--run", type=Path, default=None, help="run dir (default: latest)")
+    parser.add_argument("--run-root", type=Path, default=Path("runs"))
+    parser.add_argument("--data", type=Path, default=None,
+                        help="snapshot dir (default: from run meta.json)")
+    parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
+    parser.add_argument("--max-examples", type=int, default=512)
+    parser.add_argument("--out", type=Path, default=None,
+                        help="output calib.json (default: <run>/calib.json)")
+    args = parser.parse_args(argv)
+
+    bootstrap()
+    run_dir = args.run
+    if run_dir is None:
+        best = latest_run_dir(args.run_root, "best_val.pt")
+        if best is None:
+            print("error: no run found under run-root", file=sys.stderr)
+            return 2
+        run_dir = best.parent
+    meta = read_json(run_dir / "meta.json")
+    data = args.data or Path(meta["data_snapshot"])
+
+    rows = load_examples(data)
+    if not rows:
+        print(f"error: no examples in {data}", file=sys.stderr)
+        return 2
+    _, val_rows = split_rows(rows, float(meta.get("val_ratio", 0.2)), int(meta.get("seed", 42)))
+    dataset_ids = {k: int(v) for k, v in meta["dataset_ids"].items()}
+    model_cfg = ModelConfig.from_dict(meta.get("model_cfg", {})) if "model_cfg" in meta else ModelConfig()
+
+    weights = run_dir / "best_val.pt"
+    if not weights.exists():
+        weights = run_dir / "last_resume.pt"
+    model = ChemMindNet(model_cfg)
+    model.load_state_dict(torch_load(weights)["model"])
+
+    train_cfg = TrainConfig(batch_size=64, num_workers=0, device=args.device)
+    val_loader = make_dataloader(
+        ExampleStore(val_rows), model_cfg, train_cfg, dataset_ids, shuffle=False, num_workers=0
+    )
+    device = train_cfg.resolved_device()
+    result = calibrate(model, model_cfg, val_loader, device, max_examples=args.max_examples)
+    out = args.out or (run_dir / "calib.json")
+    write_calibration(result, out)
+    print(json.dumps({"calib_path": str(out), **result}, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

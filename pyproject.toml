@@ -1,0 +1,45 @@
+[project]
+name = "chemmind"
+version = "3.0.0"
+description = "Open-vocabulary biomedical & materials chemical named-entity recognition (spans L=1..6, multi-label)"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "torch>=2.16",
+    "numpy>=1.26",
+    "pyarrow>=15",
+    "datasets>=4.0,<6",
+    "numba>=0.68",
+    "xxhash>=3.4",
+    "tqdm>=4.66",
+]
+
+[project.scripts]
+chemmind-ingest = "chemmind.cli.ingest:main"
+chemmind-train = "chemmind.cli.train:main"
+chemmind-calibrate = "chemmind.cli.calibrate:main"
+chemmind-retrain = "chemmind.cli.retrain:main"
+chemmind-predict = "chemmind.cli.predict:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["chemmind"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "unit: fast CPU-only unit tests",
+    "integration: multi-module tests on local fixtures (no network)",
+    "gpu: tests requiring an NVIDIA GPU (bfloat16, determinism)",
+    "slow: tests exceeding a few seconds",
+    "network: tests requiring HF_TOKEN and internet access",
+]

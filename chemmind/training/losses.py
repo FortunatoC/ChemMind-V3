@@ -1,0 +1,47 @@
+"""Masked multi-label focal loss + mentionness auxiliary BCE (spec §1 phase 3/5).
+
+Focal loss handles the PU-style noise of span candidates; per-example tier
+weights (source quality) scale the masked mean. Runs inside bfloat16 autocast
+(forward + loss only; ``backward()`` stays outside — ADR-6).
+"""
+
+from __future__ import annotations
+
+import torch
+import torch.nn.functional as F
+
+
+def masked_focal_loss(
+    logits: torch.Tensor,
+    targets: torch.Tensor,
+    span_mask: torch.Tensor,
+    alpha: float = 0.25,
+    gamma: float = 2.0,
+    example_weights: torch.Tensor | None = None,
+) -> torch.Tensor:
+    """logits/targets: (B, K, C); span_mask: (B, K) bool; example_weights: (B,)."""
+    p = torch.sigmoid(logits)
+    log_p = F.logsigmoid(logits)
+    log_1mp = F.logsigmoid(-logits)
+    pos = -alpha * (1.0 - p) ** gamma * log_p
+    neg = -(1.0 - alpha) * p ** gamma * log_1mp
+    per_elem = targets * pos + (1.0 - targets) * neg  # (B, K, C)
+    per_span = per_elem.sum(dim=-1)  # (B, K)
+    mask = span_mask.to(per_span.dtype)
+    if example_weights is not None:
+        mask = mask * example_weights.view(-1, 1)
+    return (per_span * mask).sum() / mask.sum().clamp(min=1.0)
+
+
+def mention_bce_loss(
+    mention_logits: torch.Tensor,
+    mention_targets: torch.Tensor,
+    token_mask: torch.Tensor,
+) -> torch.Tensor:
+    """Mentionness pre-filter auxiliary loss. (B, T, 1) logits, (B, T) targets,
+    (B, T) bool mask over real tokens."""
+    loss = F.binary_cross_entropy_with_logits(
+        mention_logits.squeeze(-1), mention_targets, reduction="none"
+    )  # (B, T)
+    mask = token_mask.to(loss.dtype)
+    return (loss * mask).sum() / mask.sum().clamp(min=1.0)

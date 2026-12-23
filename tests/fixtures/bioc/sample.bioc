@@ -1,0 +1,22 @@
+<?xml version="1.0" ?>
+<collection>
+  <passage>
+    <text>
+      <body>
+        <plain>Poly(3-hexylthiophene) and TiO2 were blended. Chloroform carried the solution.</plain>
+      </body>
+    </text>
+    <annotations>
+    <annotation type="INORGANIC">
+      <refId>p0</refId>
+      <offset>27</offset>
+      <len>4</len>
+    </annotation>
+    <annotation type="ORGANIC">
+      <refId>p0</refId>
+      <offset>46</offset>
+      <len>10</len>
+    </annotation>
+    </annotations>
+  </passage>
+</collection>

@@ -1,0 +1,133 @@
+"""``chemmind-train`` — full retrain or fine-tune with atomic checkpoints."""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import sys
+from pathlib import Path
+
+from chemmind.cli.common import bootstrap, latest_run_dir
+from chemmind.checkpoint import atomic_write_json, torch_load
+from chemmind.config import ModelConfig, TrainConfig
+from chemmind.ingestion.pipeline import load_examples
+from chemmind.model.network import ChemMindNet
+from chemmind.training.data import ExampleStore, build_dataset_ids, split_rows
+from chemmind.training.replay import ExperienceReplayBuffer, build_replay_rows
+from chemmind.training.trainer import Trainer
+
+
+def resolve_mode(args_mode: str, run_root: Path) -> str:
+    if args_mode != "auto":
+        return args_mode
+    return "fine-tune" if latest_run_dir(run_root, "best_val.pt") else "full"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="chemmind-train",
+        description="Train ChemMind V3 on a processed snapshot.",
+    )
+    parser.add_argument("--data", type=Path, required=True, help="processed snapshot dir")
+    parser.add_argument("--run-root", type=Path, default=Path("runs"))
+    parser.add_argument("--mode", choices=["auto", "full", "fine-tune"], default="auto")
+    parser.add_argument("--resume", default="auto",
+                        help="auto | none | path to last_resume.pt (full state resume)")
+    parser.add_argument("--epochs", type=int, default=10)
+    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--lr", type=float, default=2e-3)
+    parser.add_argument("--ft-lr", type=float, default=2e-4)
+    parser.add_argument("--val-ratio", type=float, default=0.2)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
+    parser.add_argument("--num-workers", type=int, default=None)
+    parser.add_argument("--save-every", type=int, default=500)
+    parser.add_argument("--replay", type=Path, default=None,
+                        help="experience replay history parquet")
+    parser.add_argument("--replay-ratio", type=float, default=0.3)
+    args = parser.parse_args(argv)
+
+    bootstrap(args.seed)
+    rows = load_examples(args.data)
+    if not rows:
+        print(f"error: no examples in {args.data}", file=sys.stderr)
+        return 2
+    train_rows, val_rows = split_rows(rows, args.val_ratio, args.seed)
+    dataset_ids = build_dataset_ids(rows)
+
+    mode = resolve_mode(args.mode, args.run_root)
+    train_cfg = TrainConfig(
+        batch_size=args.batch_size,
+        epochs=args.epochs,
+        lr=args.lr if mode == "full" else args.ft_lr,
+        ft_lr=args.ft_lr,
+        val_ratio=args.val_ratio,
+        seed=args.seed,
+        save_every_steps=args.save_every,
+        num_workers=args.num_workers,
+        device=args.device,
+    )
+    if args.replay is not None and args.replay.exists():
+        buffer = ExperienceReplayBuffer(args.replay)
+        train_rows = build_replay_rows(train_rows, buffer, args.replay_ratio, args.seed)
+
+    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    run_dir = args.run_root / f"{stamp}_{mode}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(
+        {
+            "mode": mode,
+            "data_snapshot": str(args.data),
+            "created": stamp,
+            "train_cfg": train_cfg.to_dict(),
+            "n_train": len(train_rows),
+            "n_val": len(val_rows),
+            "dataset_ids": dataset_ids,
+            "seed": args.seed,
+            "val_ratio": args.val_ratio,
+            "model_cfg": ModelConfig().to_dict(),
+        },
+        run_dir / "meta.json",
+    )
+
+    model_cfg = ModelConfig()
+    model = ChemMindNet(model_cfg)
+
+    resume_path = None
+    if args.resume == "none":
+        pass
+    elif args.resume == "auto":
+        if mode == "fine-tune":
+            # Fine-tuning restarts from best_val.pt weights with reduced lr.
+            best = latest_run_dir(args.run_root, "best_val.pt")
+            if best is not None:
+                model.load_state_dict(torch_load(best)["model"])
+        else:
+            resume_path = latest_run_dir(args.run_root, "last_resume.pt")
+    else:
+        resume_path = Path(args.resume)
+
+    trainer = Trainer(
+        model,
+        model_cfg,
+        train_cfg,
+        ExampleStore(train_rows),
+        ExampleStore(val_rows),
+        dataset_ids,
+        run_dir,
+        device=train_cfg.resolved_device(),
+        resume_path=resume_path,
+    )
+    result = trainer.train()
+    print(json.dumps({
+        "run_dir": str(run_dir),
+        "mode": mode,
+        "best_macro_f1": result["best_metric"],
+        "final": result["final"],
+    }, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,128 @@
+"""Central configuration dataclasses (spec §1-§2 dimensions)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    """Fixed network dimensions. Explicit spec dims win over the '~1.5-4M params'
+    estimate (see docs/pattern-decisions.md ADR-4)."""
+
+    d_w: int = 128  # subword hashing embedding dim
+    d_c: int = 96  # byte-level CharCNN dim
+    d_h: int = 256  # dilated context (ID-CNN) hidden dim
+    dilations: tuple[int, ...] = (1, 2, 4, 1)
+    l_max: int = 6  # max span length (L in 1..L_max)
+    len_emb_dim: int = 16  # span-length embedding dim
+    num_buckets: int = 100_000  # fixed subword hash buckets (0 = padding)
+    max_bytes: int = 24  # W: max UTF-8 bytes kept per token
+    num_classes: int = 4
+    num_dataset_biases: int = 8  # dataset-bias rows for training (+1 implicit "none")
+    subword_dropout: float = 0.25
+    char_dropout: float = 0.2
+    context_dropout: float = 0.15
+    span_dropout: float = 0.15
+
+    @property
+    def d_in(self) -> int:
+        return self.d_w + self.d_c
+
+    @property
+    def d_span(self) -> int:
+        return 2 * self.d_h + self.len_emb_dim
+
+    def to_dict(self) -> dict[str, Any]:
+        d = dict(self.__dict__)
+        d["dilations"] = list(self.dilations)
+        return d
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> "ModelConfig":
+        d = dict(d)
+        if "dilations" in d:
+            d["dilations"] = tuple(d["dilations"])
+        known = {f for f in ModelConfig.__dataclass_fields__}  # type: ignore[attr-defined]
+        return ModelConfig(**{k: v for k, v in d.items() if k in known})
+
+
+@dataclass
+class TrainConfig:
+    batch_size: int = 64
+    epochs: int = 10
+    lr: float = 2e-3
+    ft_lr: float = 2e-4  # fine-tuning restarts in the 1e-4..3e-4 band
+    weight_decay: float = 0.01
+    t_max: int = 256  # sentence token cap (spec: T <= 128-256)
+    val_ratio: float = 0.2
+    seed: int = 42
+    save_every_steps: int = 500
+    focal_alpha: float = 0.25
+    focal_gamma: float = 2.0
+    mention_loss_weight: float = 0.2
+    num_workers: int | None = None  # None -> min(8, cpu_count // 2)
+    device: str = "auto"  # auto | cuda | cpu
+
+    def resolved_num_workers(self) -> int:
+        if self.num_workers is not None:
+            return self.num_workers
+        return max(0, min(8, (os.cpu_count() or 2) // 2))
+
+    def resolved_device(self) -> str:
+        if self.device != "auto":
+            return self.device
+        import torch
+
+        return "cuda" if torch.cuda.is_available() else "cpu"
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self.__dict__)
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> "TrainConfig":
+        known = {f for f in TrainConfig.__dataclass_fields__}  # type: ignore[attr-defined]
+        return TrainConfig(**{k: v for k, v in d.items() if k in known})
+
+
+@dataclass
+class DecodeConfig:
+    mode: str = "threshold"  # "threshold" (multi-label) | "disjoint" (DP)
+    mention_epsilon: float = 0.5  # prune tokens with P(mention) < epsilon at inference
+    temperature: float = 1.0  # T_c, overridden by calib.json
+    thresholds: dict[str, float] | None = None  # per-class tau_c; None -> 0.5
+
+    def threshold_for(self, class_name: str) -> float:
+        if self.thresholds and class_name in self.thresholds:
+            return float(self.thresholds[class_name])
+        return 0.5
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self.__dict__)
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> "DecodeConfig":
+        known = {f for f in DecodeConfig.__dataclass_fields__}  # type: ignore[attr-defined]
+        return DecodeConfig(**{k: v for k, v in d.items() if k in known})
+
+
+@dataclass
+class PipelineConfig:
+    t_max: int = 256
+    max_bytes: int = 24
+    min_subword: int = 3
+    max_subword: int = 6
+    dedup_threshold: float = 0.8  # MinHash Jaccard threshold
+    num_hashes: int = 128
+    top_conflicts: int = 20
+    chunk_size: int = 5000  # docs per ingestion chunk checkpoint
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self.__dict__)
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> "PipelineConfig":
+        known = {f for f in PipelineConfig.__dataclass_fields__}  # type: ignore[attr-defined]
+        return PipelineConfig(**{k: v for k, v in d.items() if k in known})

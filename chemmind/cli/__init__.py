@@ -1,0 +1,1 @@
+"""CLI entrypoints: chemmind-ingest / -train / -calibrate / -retrain / -predict."""

@@ -1,0 +1,87 @@
+"""Phase 4 — bounded span builder + span interaction (spec §1).
+
+Spans of length L in 1..L_max with features ``[h_t ; h_{t+L-1} ; emb_L]``.
+A single local Conv2d interaction layer runs over the ``(T, L_max)`` grid
+(ADR-3). Span index convention used identically by collate and decoder:
+
+    idx = start * L_max + (length - 1)
+
+Dataset-bias embedding is applied during training only; inference passes
+``dataset_id=None`` (spec: "Inf: senza bias dataset_id").
+"""
+
+from __future__ import annotations
+
+import torch
+from torch import nn
+
+
+class BoundedSpanBuilder(nn.Module):
+    def __init__(
+        self,
+        l_max: int = 6,
+        d_h: int = 256,
+        len_emb_dim: int = 16,
+        num_dataset_biases: int = 8,
+        dropout: float = 0.15,
+    ):
+        super().__init__()
+        self.l_max = l_max
+        self.d_h = d_h
+        self.len_emb_dim = len_emb_dim
+        self.d_span = 2 * d_h + len_emb_dim
+        self.len_emb = nn.Embedding(l_max + 1, len_emb_dim, padding_idx=0)
+        self.interaction = nn.Conv2d(self.d_span, self.d_span, kernel_size=3, padding=1)
+        self.gelu = nn.GELU()
+        self.dropout = nn.Dropout(dropout)
+        # Row ``num_dataset_biases`` is the zero "none" row (padding_idx).
+        self.dataset_bias = nn.Embedding(
+            num_dataset_biases + 1, self.d_span, padding_idx=num_dataset_biases
+        )
+
+    def forward(
+        self,
+        h: torch.Tensor,
+        seq_len: torch.Tensor,
+        dataset_id: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """h: (B, T, D_h), seq_len: (B,) real token counts.
+
+        Returns (spans (B, T*L_max, D_span), span_mask (B, T*L_max) bool).
+        """
+        b, t, _ = h.shape
+        l = self.l_max
+        device = h.device
+        grid = h.new_zeros((b, t, l, self.d_span))
+        valid = torch.zeros((b, t, l), dtype=torch.bool, device=device)
+
+        len_emb = self.len_emb(torch.arange(1, l + 1, device=device))  # (L, D_len)
+        for i in range(l):
+            length = i + 1
+            n = t - length + 1  # valid starts for this length
+            if n <= 0:
+                continue
+            starts = h[:, :n]  # h_t
+            ends = h[:, length - 1:]  # h_{t+L-1}
+            grid[:, :n, i] = torch.cat(
+                [starts, ends, len_emb[i].view(1, 1, -1).expand(b, n, -1)], dim=-1
+            )
+            valid[:, :n, i] = True
+
+        # A span (t, L) is valid iff its last token (index t+L-1) is a real
+        # (non-padding) token: t + L - 1 < seq_len.
+        t_idx = torch.arange(t, device=device).view(1, t, 1)  # (1, T, 1)
+        len_idx = torch.arange(l, device=device).view(1, 1, l)  # (1, 1, L)
+        within_seq = (t_idx + len_idx) < seq_len.view(b, 1, 1)  # (B, T, L)
+        valid &= within_seq
+
+        # Local Conv2d interaction over the (T, L_max) grid.
+        x = self.interaction(grid.permute(0, 3, 1, 2))  # (B, D, T, L)
+        x = self.gelu(x)
+        x = x.permute(0, 2, 3, 1).reshape(b, t * l, self.d_span)  # (B, K, D)
+        span_mask = valid.reshape(b, t * l)
+        x = x * span_mask.unsqueeze(-1)  # zero out invalid candidates
+
+        if dataset_id is not None and self.training:
+            x = x + self.dataset_bias(dataset_id).unsqueeze(1)
+        return self.dropout(x), span_mask

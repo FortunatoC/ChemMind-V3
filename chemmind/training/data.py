@@ -1,0 +1,180 @@
+"""Training data: example store, collate, deterministic split, DataLoader factory.
+
+DataLoader settings per spec §2: ``num_workers=min(8, cpu//2)``,
+``multiprocessing_context="spawn"``, ``persistent_workers=True``,
+``pin_memory=True`` (when CUDA), ``prefetch_factor=2``, and
+``torch.set_num_threads(1)`` inside each worker.
+"""
+
+from __future__ import annotations
+
+import functools
+from collections.abc import Sequence
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch.utils.data import DataLoader, Dataset, RandomSampler
+
+from chemmind.config import ModelConfig, TrainConfig
+from chemmind.ingestion.pipeline import load_examples
+from chemmind.taxonomy import CLASS_TO_INDEX, NUM_CLASSES
+
+
+class ExampleStore(Dataset):
+    """In-memory row store over processed parquet examples."""
+
+    def __init__(self, rows: Sequence[dict]):
+        self.rows = list(rows)
+
+    @classmethod
+    def from_snapshot(cls, snapshot_dir: str | Path) -> "ExampleStore":
+        return cls(load_examples(snapshot_dir))
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def __getitem__(self, idx: int) -> dict:
+        return self.rows[idx]
+
+
+def split_rows(
+    rows: Sequence[dict], val_ratio: float, seed: int
+) -> tuple[list[dict], list[dict]]:
+    """Deterministic train/val split (seeded permutation)."""
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(len(rows))
+    n_val = int(round(len(rows) * val_ratio))
+    val_idx = set(order[:n_val].tolist())
+    train = [row for i, row in enumerate(rows) if i not in val_idx]
+    val = [row for i, row in enumerate(rows) if i in val_idx]
+    return train, val
+
+
+def build_dataset_ids(rows: Sequence[dict], extra: Sequence[str] = ()) -> dict[str, int]:
+    """Stable name -> bias-table index map (sorted; extra names appended)."""
+    names = sorted({row["dataset"] for row in rows} | set(extra))
+    return {name: i for i, name in enumerate(names)}
+
+
+def _gold_triples(row: dict) -> frozenset[tuple[int, int, str]]:
+    triples: set[tuple[int, int, str]] = set()
+    for ts, te, labels in zip(row["span_starts"], row["span_ends"], row["span_labels"]):
+        for label in labels:
+            triples.add((int(ts), int(te), label))
+    return frozenset(triples)
+
+
+def collate_fn(
+    rows: Sequence[dict],
+    l_max: int,
+    max_bytes: int,
+    dataset_ids: dict[str, int],
+    num_dataset_biases: int,
+) -> dict:
+    """Pad a batch to its longest sequence and build span/mention targets.
+
+    Span geometry mirrors the model: ``idx = start * l_max + (length - 1)``,
+    valid iff ``start + length - 1 < seq_len``. Gold spans longer than ``l_max``
+    cannot be represented by bounded spans and are skipped.
+    """
+    b = len(rows)
+    t = max(len(row["tokens"]) for row in rows)
+    s_max = max((len(bk) for row in rows for bk in row["buckets"]), default=1)
+
+    buckets = torch.zeros((b, t, s_max), dtype=torch.long)
+    byte_ids = torch.zeros((b, t, max_bytes), dtype=torch.long)
+    seq_len = torch.zeros(b, dtype=torch.long)
+    span_targets = torch.zeros((b, t * l_max, NUM_CLASSES), dtype=torch.float32)
+    span_valid = torch.zeros((b, t * l_max), dtype=torch.bool)
+    mention_targets = torch.zeros((b, t), dtype=torch.float32)
+    token_mask = torch.zeros((b, t), dtype=torch.bool)
+    weights = torch.zeros(b, dtype=torch.float32)
+    dataset_id = torch.zeros(b, dtype=torch.long)
+    gold_triples: list[frozenset] = []
+
+    for i, row in enumerate(rows):
+        n = len(row["tokens"])
+        seq_len[i] = n
+        token_mask[i, :n] = True
+        for j, bk in enumerate(row["buckets"]):
+            buckets[i, j, : len(bk)] = torch.tensor(bk, dtype=torch.long)
+        for j, bb in enumerate(row["byte_ids"]):
+            byte_ids[i, j, : len(bb)] = torch.tensor(bb, dtype=torch.long)
+        weights[i] = float(row["tier_weight"])
+        dataset_id[i] = dataset_ids.get(row["dataset"], num_dataset_biases)
+
+        for ts, te, labels in zip(row["span_starts"], row["span_ends"], row["span_labels"]):
+            ts, te = int(ts), int(te)
+            length = te - ts
+            mention_targets[i, ts:te] = 1.0
+            if length > l_max:
+                continue  # beyond bounded-span capacity
+            idx = ts * l_max + (length - 1)
+            for label in labels:
+                span_targets[i, idx, CLASS_TO_INDEX[label]] = 1.0
+
+        for t_idx in range(n):
+            for l_idx in range(l_max):
+                if t_idx + l_idx < n:  # t + (l_idx+1) - 1 < n
+                    span_valid[i, t_idx * l_max + l_idx] = True
+        gold_triples.append(_gold_triples(row))
+
+    return {
+        "buckets": buckets,
+        "byte_ids": byte_ids,
+        "seq_len": seq_len,
+        "span_targets": span_targets,
+        "span_valid": span_valid,
+        "mention_targets": mention_targets,
+        "token_mask": token_mask,
+        "weights": weights,
+        "dataset_id": dataset_id,
+        "gold_triples": gold_triples,
+    }
+
+
+def make_dataloader(
+    store: ExampleStore,
+    model_cfg: ModelConfig,
+    train_cfg: TrainConfig,
+    dataset_ids: dict[str, int],
+    shuffle: bool,
+    seed: int = 0,
+    num_workers: int | None = None,
+) -> DataLoader:
+    collate = functools.partial(
+        collate_fn,
+        l_max=model_cfg.l_max,
+        max_bytes=model_cfg.max_bytes,
+        dataset_ids=dataset_ids,
+        num_dataset_biases=model_cfg.num_dataset_biases,
+    )
+    if len(store) == 0:
+        # Empty split (e.g. resume-state probes): no sampler, no workers.
+        return DataLoader(store, batch_size=train_cfg.batch_size, shuffle=False,
+                          collate_fn=collate, num_workers=0)
+    workers = train_cfg.resolved_num_workers() if num_workers is None else num_workers
+    use_spawn = workers > 0
+    kwargs: dict = {
+        "batch_size": train_cfg.batch_size,
+        "collate_fn": collate,
+        "num_workers": workers,
+    }
+    if shuffle:
+        generator = torch.Generator()
+        generator.manual_seed(seed)
+        kwargs["sampler"] = RandomSampler(store, generator=generator)
+    else:
+        kwargs["shuffle"] = False
+    if use_spawn:
+        kwargs["multiprocessing_context"] = "spawn"
+        kwargs["persistent_workers"] = True
+        kwargs["prefetch_factor"] = 2
+
+        def _worker_init(_wid):
+            torch.set_num_threads(1)  # spec: 1 thread per worker (no thrashing)
+
+        kwargs["worker_init_fn"] = _worker_init
+    kwargs["pin_memory"] = torch.cuda.is_available()
+    return DataLoader(store, **kwargs)
