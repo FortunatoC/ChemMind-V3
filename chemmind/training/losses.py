@@ -19,14 +19,17 @@ def masked_focal_loss(
     gamma: float = 2.0,
     example_weights: torch.Tensor | None = None,
     class_mask: torch.Tensor | None = None,
+    class_weight: torch.Tensor | None = None,
     pos_weight: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """logits/targets: (B, K, C); span_mask: (B, K) bool; example_weights: (B,).
 
     ``class_mask``: (B, C) float — per-dataset supervision mask (0 = the class
     gets no gradient from this example, e.g. ORGANIC on materials-only data).
-    ``pos_weight``: (C,) float — per-class weight on the positive term, so
-    frequent classes (POLYMER/CHEM_OR_MAT) don't crush rare-class gradients.
+    ``class_weight``: (C,) float — per-class weight applied to BOTH the positive
+    and negative terms (class rebalancing; e.g. down-weight CHEM_OR_MAT).
+    ``pos_weight``: (C,) float — per-class weight on the POSITIVE term only
+    (keep >= 1.0; < 1.0 would suppress recall on frequent classes).
     """
     p = torch.sigmoid(logits)
     log_p = F.logsigmoid(logits)
@@ -36,6 +39,8 @@ def masked_focal_loss(
     if pos_weight is not None:
         pos = pos * pos_weight.view(1, 1, -1)
     per_elem = targets * pos + (1.0 - targets) * neg  # (B, K, C)
+    if class_weight is not None:
+        per_elem = per_elem * class_weight.view(1, 1, -1)  # both terms
     if class_mask is not None:
         per_elem = per_elem * class_mask.unsqueeze(1)  # (B, 1, C)
     per_span = per_elem.sum(dim=-1)  # (B, K)

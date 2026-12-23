@@ -62,8 +62,28 @@ def test_collate_skips_span_longer_than_lmax():
     batch = collate_fn(rows, l_max=L, max_bytes=8, dataset_ids={},
                        num_dataset_biases=4)
     assert batch["span_targets"].sum().item() == 0.0
-    # mention target still covers the gold span tokens
-    assert batch["mention_targets"][0].sum().item() == 4.0
+    # unrepresentable long span: no mention target; its tokens are excluded from
+    # mention loss, and every valid span candidate is ignored (a fragment).
+    assert batch["mention_targets"][0].sum().item() == 0.0
+    assert batch["mention_mask"][0].tolist() == [False] * 4
+    valid = batch["span_valid"][0]
+    assert bool(batch["span_ignore"][0][valid].all())
+
+
+def test_collate_nested_short_span_keeps_positive():
+    # l_max=3; long span (0,6) len 6 > 3 + nested short span (2,4) len 2 <= 3.
+    # The short span is representable: keep its positive target, do not ignore
+    # its candidate, do not protect its tokens for the mention loss.
+    rows = [_row(["a", "b", "c", "d", "e", "f"],
+                 [(0, 6, ["CHEM_OR_MAT"]), (2, 4, ["ORGANIC"])])]
+    batch = collate_fn(rows, l_max=L, max_bytes=8, dataset_ids={}, num_dataset_biases=4)
+    st = batch["span_targets"]
+    assert st[0, 2 * L + 1, 0] == 1.0                   # (2,4) ORGANIC (index 0)
+    assert not bool(batch["span_ignore"][0, 2 * L + 1])  # true positive, kept
+    assert bool(batch["span_ignore"][0, 0 * L + 1])      # (0,2) long-span fragment
+    mm = batch["mention_mask"][0]
+    assert bool(mm[2]) and bool(mm[3])                   # nested tokens not protected
+    assert not bool(mm[0]) and not bool(mm[5])           # long-only tokens protected
 
 
 def test_collate_unknown_dataset_maps_to_none_row():

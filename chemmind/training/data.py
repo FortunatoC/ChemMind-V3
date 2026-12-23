@@ -83,6 +83,28 @@ def _gold_triples(row: dict) -> frozenset[tuple[int, int, str]]:
     return frozenset(triples)
 
 
+def _span_overlap_mask(covered: torch.Tensor, l_max: int) -> torch.Tensor:
+    """(b, T) token coverage -> (b, T*l_max) bool.
+
+    A candidate span (start, length) is True iff its token range
+    [start, start+length) intersects a covered token. Vectorized with
+    per-length prefix sums (no Python loop over individual spans).
+    """
+    b, t = covered.shape
+    out = torch.zeros((b, t * l_max), dtype=torch.bool)
+    # Exclusive prefix sum: P[:, 0] = 0, P[:, i] = sum(covered[:, :i]), so the
+    # window sum over [start, start+length) is P[:, start+length] - P[:, start].
+    P = torch.zeros((b, t + 1), dtype=torch.long)
+    P[:, 1:] = covered.long().cumsum(dim=1)
+    for length in range(1, l_max + 1):
+        n_start = t - length + 1
+        if n_start <= 0:
+            continue
+        win = P[:, length : length + n_start] - P[:, :n_start]  # (b, n_start)
+        out[:, torch.arange(n_start) * l_max + (length - 1)] = win > 0
+    return out
+
+
 def collate_fn(
     rows: Sequence[dict],
     l_max: int,
@@ -94,7 +116,10 @@ def collate_fn(
 
     Span geometry mirrors the model: ``idx = start * l_max + (length - 1)``,
     valid iff ``start + length - 1 < seq_len``. Gold spans longer than ``l_max``
-    cannot be represented by bounded spans and are skipped.
+    cannot be represented by bounded spans: their tokens are excluded from the
+    mention loss (``mention_mask``), and candidate spans overlapping them are
+    dropped from the span loss (``span_ignore``) so fragments are never trained
+    as false negatives.
     """
     b = len(rows)
     t = max(len(row["tokens"]) for row in rows)
@@ -107,6 +132,8 @@ def collate_fn(
     span_valid = torch.zeros((b, t * l_max), dtype=torch.bool)
     mention_targets = torch.zeros((b, t), dtype=torch.float32)
     token_mask = torch.zeros((b, t), dtype=torch.bool)
+    long_covered = torch.zeros((b, t), dtype=torch.bool)  # under a gold span with L > l_max
+    short_covered = torch.zeros((b, t), dtype=torch.bool)  # under a representable gold span
     weights = torch.zeros(b, dtype=torch.float32)
     class_mask = torch.zeros(b, NUM_CLASSES, dtype=torch.float32)
     dataset_id = torch.zeros(b, dtype=torch.long)
@@ -133,9 +160,14 @@ def collate_fn(
             if not labels:
                 continue  # explicit hard negative: zero targets, never a mention
             length = te - ts
-            mention_targets[i, ts:te] = 1.0
             if length > l_max:
-                continue  # beyond bounded-span capacity
+                # Unrepresentable long span (e.g. ChEMU IUPAC macrocycle): do not
+                # supervise its tokens as mentions; overlapping span candidates are
+                # masked below so fragments are not trained as false negatives.
+                long_covered[i, ts:te] = True
+                continue
+            mention_targets[i, ts:te] = 1.0
+            short_covered[i, ts:te] = True
             idx = ts * l_max + (length - 1)
             for label in labels:
                 span_targets[i, idx, CLASS_TO_INDEX[label]] = 1.0
@@ -146,6 +178,16 @@ def collate_fn(
                     span_valid[i, t_idx * l_max + l_idx] = True
         gold_triples.append(_gold_triples(row))
 
+    # Tokens whose only coverage is an unrepresentable long span: excluded from
+    # mention supervision. Tokens also under a representable short span keep
+    # their valid mention positive.
+    protected = long_covered & ~short_covered
+    mention_mask = token_mask & ~protected
+    # Candidate spans overlapping long-covered tokens that are not themselves
+    # gold spans are fragments -> ignore (would otherwise be false negatives).
+    has_pos = span_targets.sum(dim=-1) > 0
+    span_ignore = _span_overlap_mask(long_covered, l_max) & ~has_pos
+
     return {
         "buckets": buckets,
         "byte_ids": byte_ids,
@@ -154,6 +196,8 @@ def collate_fn(
         "span_valid": span_valid,
         "mention_targets": mention_targets,
         "token_mask": token_mask,
+        "mention_mask": mention_mask,
+        "span_ignore": span_ignore,
         "weights": weights,
         "class_mask": class_mask,
         "dataset_id": dataset_id,

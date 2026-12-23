@@ -15,7 +15,7 @@ import torch
 from chemmind.checkpoint import atomic_write_json
 from chemmind.config import ModelConfig
 from chemmind.decoding import decode_threshold
-from chemmind.metrics import span_f1
+from chemmind.metrics import bce_nll, span_f1
 from chemmind.taxonomy import CLASSES
 
 T_GRID = np.geomspace(0.5, 4.0, 15)
@@ -49,6 +49,8 @@ def collect_val_arrays(
                     "logits": logits,
                     "span_mask": out.span_mask.cpu().numpy(),
                     "seq_len": batch["seq_len"].cpu().numpy(),
+                    "targets": batch["span_targets"].cpu().numpy(),
+                    "valid": batch["span_valid"].cpu().numpy(),
                     "golds": batch["gold_triples"],
                 }
             )
@@ -118,12 +120,20 @@ def calibrate(
         tau[c] = best_c_tau
 
     final_macro, final_result = _macro_at(batches, best_t, tau, l_max)
+    # NLL at the calibrated temperature (probs = sigmoid(logits / T)).
+    nll_num = nll_den = 0.0
+    for item in batches:
+        nll = bce_nll(item["logits"] / np.float32(best_t), item["targets"], item["valid"])
+        n = int(item["valid"].sum())
+        nll_num += nll * n
+        nll_den += n
+    calib_nll = nll_num / nll_den if nll_den else 0.0
     return {
         "temperature": best_t,
         "thresholds": {cls: float(tau[i]) for i, cls in enumerate(CLASSES)},
         "metrics": {
             "macro_f1": final_macro,
-            "nll": final_result.get("nll"),
+            "nll": calib_nll,
             "per_class": final_result["per_class"],
             "calibrated": True,
         },

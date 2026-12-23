@@ -98,6 +98,42 @@ def test_focal_pos_weight_ones_equals_base():
     )
 
 
+def test_focal_class_weight_uniform_scales_loss():
+    # A uniform class_weight w scales BOTH terms of every class -> loss * w.
+    logits, targets, mask = _inputs()
+    base = masked_focal_loss(logits, targets, mask)
+    scaled = masked_focal_loss(logits, targets, mask, class_weight=torch.full((4,), 2.0))
+    assert torch.allclose(scaled, base * 2.0, atol=1e-6)
+
+
+def test_focal_class_weight_touches_negative_term():
+    # pos_weight only moves the positive term; class_weight also moves the
+    # negative term (distinguishes the two vectors).
+    logits = torch.zeros(1, 3, 4)  # p = 0.5 everywhere
+    targets = torch.zeros(1, 3, 4)  # all-negative batch
+    mask = torch.ones(1, 3, dtype=torch.bool)
+    base = masked_focal_loss(logits, targets, mask)
+    # pos_weight on an all-negative batch changes nothing
+    pw = masked_focal_loss(logits, targets, mask,
+                           pos_weight=torch.tensor([1.0, 1.0, 1.0, 5.0]))
+    assert torch.allclose(base, pw)
+    # class_weight up-weights the class-3 negative term -> loss increases
+    cw = masked_focal_loss(logits, targets, mask,
+                           class_weight=torch.tensor([1.0, 1.0, 1.0, 3.0]))
+    assert cw.item() > base.item()
+
+
+def test_focal_class_weight_and_pos_weight_compose():
+    # class_weight scales the whole class term; pos_weight adds an extra boost
+    # on the positive term only (here both target class 2, which has a positive).
+    logits, targets, mask = _inputs()
+    cw = torch.tensor([1.0, 1.0, 2.0, 1.0])
+    pw = torch.tensor([1.0, 1.0, 2.0, 1.0])
+    both = masked_focal_loss(logits, targets, mask, class_weight=cw, pos_weight=pw)
+    cw_only = masked_focal_loss(logits, targets, mask, class_weight=cw)
+    assert both.item() > cw_only.item()
+
+
 def test_focal_class_mask_removes_supervision():
     logits, targets, mask = _inputs()
     cm = torch.ones(2, 4)

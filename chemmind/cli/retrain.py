@@ -79,8 +79,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="0 = ingestion-stamped split column (default); "
                         ">0 = seeded random split override")
     parser.add_argument("--pos-weight", default=None,
-                        help="comma-separated per-class positive weights "
-                        "(ORGANIC,INORGANIC,POLYMER,CHEM_OR_MAT), e.g. 1,1,3,3")
+                        help="comma-separated per-class positive-term weights "
+                        "(ORGANIC,INORGANIC,POLYMER,CHEM_OR_MAT), keep >= 1.0, e.g. 1,1,1.5,1.5")
+    parser.add_argument("--class-weight", default=None,
+                        help="comma-separated per-class weights applied to BOTH loss "
+                        "terms (class rebalancing), e.g. 1.71,1.45,0.59,0.26")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--num-workers", type=int, default=0)
@@ -108,6 +111,12 @@ def main(argv: list[str] | None = None) -> int:
         pos_weight = tuple(float(x) for x in args.pos_weight.split(","))
         if len(pos_weight) != 4:
             print("error: --pos-weight needs exactly 4 values", file=sys.stderr)
+            return 2
+    class_weight = None
+    if args.class_weight:
+        class_weight = tuple(float(x) for x in args.class_weight.split(","))
+        if len(class_weight) != 4:
+            print("error: --class-weight needs exactly 4 values", file=sys.stderr)
             return 2
     train_rows, val_rows = split_for_training(rows, args.val_ratio, args.seed)
     dataset_ids = build_dataset_ids(rows)
@@ -145,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         device=args.device,
         num_workers=args.num_workers,
         pos_weight=pos_weight,
+        class_weight=class_weight,
     )
     if args.replay is not None and args.replay.exists():
         buffer = ExperienceReplayBuffer(args.replay)

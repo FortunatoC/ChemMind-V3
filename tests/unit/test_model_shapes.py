@@ -38,13 +38,14 @@ def test_span_mask_respects_seq_len(tiny_model_cfg):
     t, l = 10, tiny_model_cfg.l_max
     m0 = out.span_mask[0].reshape(t, l)
     m1 = out.span_mask[1].reshape(t, l)
-    # validity: t + length - 1 < seq_len
-    assert bool(m0[0, 0])                 # unigram at t=0, seq 10
-    assert not bool(m0[9, l - 1])         # length-6 at t=9: 9+5 >= 10
-    assert bool(m0[4, l - 1])             # length-6 at t=4: 4+5 < 10
+    # validity: t + length - 1 < seq_len (seq_len=10 for row 0)
+    assert bool(m0[0, 0])                 # unigram at t=0
+    # longest span (length l) fits iff start + l - 1 < 10, i.e. start < 11 - l
+    assert bool(m0[10 - l, l - 1])        # start=10-l: (10-l)+l-1 = 9 < 10
+    assert not bool(m0[11 - l, l - 1])    # start=11-l: 10 >= 10 -> overflow
     assert bool(m1[:5, 0].all())          # unigrams valid for seq_len 5
     assert not bool(m1[5:, 0].any())
-    assert not bool(m1[:, l - 1].any())   # length-6 spans: start+5 < 5 impossible
+    assert not bool(m1[:, l - 1].any())   # longest spans: start+l-1 < 5 impossible
 
 
 def test_dataset_bias_active_only_in_train_mode(tiny_model_cfg):

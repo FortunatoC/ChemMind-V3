@@ -16,7 +16,7 @@ class ModelConfig:
     d_c: int = 96  # byte-level CharCNN dim
     d_h: int = 256  # dilated context (ID-CNN) hidden dim
     dilations: tuple[int, ...] = (1, 2, 4, 1)
-    l_max: int = 6  # max span length (L in 1..L_max)
+    l_max: int = 8  # max span length (L in 1..L_max); 8 recovers long IUPAC spans (ChEMU)
     len_emb_dim: int = 16  # span-length embedding dim
     num_buckets: int = 100_000  # fixed subword hash buckets (0 = padding)
     max_bytes: int = 24  # W: max UTF-8 bytes kept per token
@@ -63,7 +63,8 @@ class TrainConfig:
     focal_alpha: float = 0.25
     focal_gamma: float = 2.0
     mention_loss_weight: float = 0.2
-    pos_weight: tuple[float, float, float, float] | None = None  # per-class positive weight (focal loss)
+    pos_weight: tuple[float, float, float, float] | None = None  # per-class positive-term weight (focal loss); keep >= 1.0
+    class_weight: tuple[float, float, float, float] | None = None  # per-class weight on BOTH loss terms (class rebalancing)
     num_workers: int | None = None  # None -> min(8, cpu_count // 2)
     device: str = "auto"  # auto | cuda | cpu
 
@@ -82,6 +83,7 @@ class TrainConfig:
     def to_dict(self) -> dict[str, Any]:
         d = dict(self.__dict__)
         d["pos_weight"] = list(d["pos_weight"]) if d["pos_weight"] is not None else None
+        d["class_weight"] = list(d["class_weight"]) if d["class_weight"] is not None else None
         return d
 
     @staticmethod
@@ -89,6 +91,8 @@ class TrainConfig:
         d = dict(d)
         if d.get("pos_weight") is not None:
             d["pos_weight"] = tuple(d["pos_weight"])
+        if d.get("class_weight") is not None:
+            d["class_weight"] = tuple(d["class_weight"])
         known = {f for f in TrainConfig.__dataclass_fields__}  # type: ignore[attr-defined]
         return TrainConfig(**{k: v for k, v in d.items() if k in known})
 

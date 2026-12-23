@@ -44,10 +44,14 @@ def _batch_and_model():
         l_max=L,
         t=t,
     )
+    span_targets = torch.zeros((1, k, C), dtype=torch.float32)
+    span_targets[0, 0, 1] = 1.0  # gold (0,1) INORGANIC (class index 1)
     batch = {
         "buckets": torch.zeros((1, t, 2), dtype=torch.long),
         "byte_ids": torch.zeros((1, t, 8), dtype=torch.long),
         "seq_len": torch.tensor([t]),
+        "span_targets": span_targets,
+        "span_valid": span_mask,
         "gold_triples": [frozenset({(0, 1, "INORGANIC")})],
     }
     return StubModel(out), [batch]
@@ -62,3 +66,6 @@ def test_calibration_recovers_perfect_f1_on_separable_logits():
     assert abs(result["metrics"]["macro_f1"] - 0.25) < 1e-9
     assert result["temperature"] > 0
     assert set(result["thresholds"]) == {"ORGANIC", "INORGANIC", "POLYMER", "CHEM_OR_MAT"}
+    # NLL is computed at the calibrated temperature (regression: was always None)
+    assert isinstance(result["metrics"]["nll"], float)
+    assert result["metrics"]["nll"] >= 0.0

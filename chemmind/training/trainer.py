@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +54,11 @@ class Trainer:
         if train_cfg.pos_weight is not None:
             self._pos_weight = torch.tensor(
                 train_cfg.pos_weight, dtype=torch.float32, device=self.device
+            )
+        self._class_weight = None
+        if train_cfg.class_weight is not None:
+            self._class_weight = torch.tensor(
+                train_cfg.class_weight, dtype=torch.float32, device=self.device
             )
         self.train_loader = make_dataloader(
             train_store, model_cfg, train_cfg, dataset_ids, shuffle=True, seed=train_cfg.seed
@@ -100,6 +107,20 @@ class Trainer:
         payload["metrics"] = metrics
         atomic_torch_save(payload, self.run_dir / "best_val.pt")
 
+    def _log_metrics(self, metrics: dict) -> None:
+        """Append per-epoch metrics (per-class P/R/F1, NLL, wall time) to
+        ``metrics.jsonl`` in the run dir for post-hoc reporting."""
+        record = {
+            "epoch": metrics["epoch"],
+            "macro_f1": round(metrics["macro_f1"], 6),
+            "nll": round(metrics["nll"], 6),
+            "avg_train_loss": round(metrics["avg_train_loss"], 6),
+            "epoch_seconds": metrics["epoch_seconds"],
+            "per_class": metrics["per_class"],
+        }
+        with open(self.run_dir / "metrics.jsonl", "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
     def _load_resume(self, path: str | Path) -> None:
         ckpt = torch_load(path)
         if ckpt.get("format") != CKPT_FORMAT:
@@ -146,15 +167,16 @@ class Trainer:
                 span_loss = masked_focal_loss(
                     out.span_logits,
                     batch["span_targets"],
-                    out.span_mask,
+                    out.span_mask & ~batch["span_ignore"],
                     alpha=self.train_cfg.focal_alpha,
                     gamma=self.train_cfg.focal_gamma,
                     example_weights=batch["weights"],
                     class_mask=batch["class_mask"],
+                    class_weight=self._class_weight,
                     pos_weight=self._pos_weight,
                 )
                 mention_loss = mention_bce_loss(
-                    out.mention_logits, batch["mention_targets"], batch["token_mask"]
+                    out.mention_logits, batch["mention_targets"], batch["mention_mask"]
                 )
                 loss = span_loss + self.train_cfg.mention_loss_weight * mention_loss
             # backward OUTSIDE autocast (ADR-6)
@@ -239,11 +261,14 @@ class Trainer:
             )
         for epoch in range(self.epoch, self.train_cfg.epochs):
             self.epoch = epoch
+            t0 = time.time()
             avg_loss = self._train_epoch(epoch)
             metrics = self._validate()
             metrics["avg_train_loss"] = avg_loss
             metrics["epoch"] = epoch
+            metrics["epoch_seconds"] = round(time.time() - t0, 2)
             self.last_metrics = metrics
+            self._log_metrics(metrics)
             if metrics["macro_f1"] > self.best_metric:
                 self.best_metric = metrics["macro_f1"]
                 self._save_best(metrics)

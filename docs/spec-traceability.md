@@ -16,7 +16,7 @@ GATES.md ledger (G0–G6) records the verification commands and their results.
 | Byte indices: 257 (0 = pad, 1..256 = UTF-8), W = 24 max bytes/token | `chemmind/text/hashing.py` (`token_to_byte_ids`), `ModelConfig.max_bytes=24` |
 | Byte CharCNN: Embedding(257), 3× Conv1d k=2/3/4, global max-pool → one vector/token; deterministic (no AdaptiveMaxPool1d) | `chemmind/model/char_cnn.py` |
 | Subword encoder: masked mean over hashed subwords, D_w = 128 | `chemmind/model/subword.py`, `ModelConfig.d_w=128` |
-| Dilated ID-CNN: dilations [1, 2, 4, 1], L_max = 6, D_h = 256 | `chemmind/model/context.py` (`DilatedBlock`), `ModelConfig.l_max=6`, `ModelConfig.d_h=256` |
+| Dilated ID-CNN: dilations [1, 2, 4, 1], L_max = 6, D_h = 256 | `chemmind/model/context.py` (`DilatedBlock`), `ModelConfig.l_max=8` (raised from spec 6 for ChEMU long IUPAC spans; truncated spans protected via `span_ignore`/`mention_mask`), `ModelConfig.d_h=256` |
 | Bounded-span grid (B, T, L_max, d_span); features [h_t; h_{t+L-1}; emb_L]; Conv2d 3×3 interaction | `chemmind/model/spans.py` (`BoundedSpanBuilder`) |
 | Span index convention `idx = start·L_max + (length−1)` shared by model, collate, decoder | `chemmind/model/spans.py`, `chemmind/training/data.py` (`collate_fn`), `chemmind/decoding/resolver.py` |
 | Mentionness head + per-class span classifier | `chemmind/model/heads.py` (`MentionnessHead`, `SpanClassifier`) |
