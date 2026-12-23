@@ -29,10 +29,10 @@ release packages, five CLI entrypoints, and unit/integration/gpu test suites.
   EXPECT: CHEMMIND-G3-INTEGRATION-OK
   EVIDENCE: automatic-evidence=v1; definition-sha256=b2771d20f4ca2e999f5c859d2f3523775dac02683e077e49c86cb105d6ae6eea; exit=0; EXPECT=matched; output-sha256=719a0b880727c351e2cf6706f6ce9c46f4a9491e672dae75decbfb2e0633fbc6; output-bytes=125; shell=/bin/sh; cwd=/home/pc/Documenti/Workspace/ChemMind-V3; path=ccfeed727287/18 entries
 
-- [ ] G4: gpu suite passes on the RTX 4060 (bfloat16 autocast forward/loss + bit-exact training determinism)
+- [x] G4: gpu suite passes on the RTX 4060 (bfloat16 autocast forward/loss + bit-exact training determinism)
   CHECK: uv run pytest tests/gpu -q -p no:cacheprovider && echo CHEMMIND-G4-GPU-OK
   EXPECT: CHEMMIND-G4-GPU-OK
-  EVIDENCE: pending
+  EVIDENCE: automatic-evidence=v1; definition-sha256=2de3e5f2b1a88903d7e99b8fd4f9bc277e15d56919ba31cb28e9c7d9d1984d37; exit=0; EXPECT=matched; output-sha256=24f65a5d933c8b8a83104806153daf4a46a79486f795a9931c79682d49ca4c42; output-bytes=117; shell=/bin/sh; cwd=/home/pc/Documenti/Workspace/ChemMind-V3; path=14e2ca18ff68/19 entries
 
 - [x] G5: CLI pipeline end-to-end on local fixtures produces a released package (ingest → train → calibrate → retrain/deploy → predict)
   CHECK: uv run python scripts/verify_e2e.py
