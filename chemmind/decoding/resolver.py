@@ -6,7 +6,11 @@ batch (Strada A, ADR-2):
 
 - **threshold** mode: multi-label. Per class, candidates with
   ``sigmoid(logit / T_c) >= tau_c`` are ordered by (score desc, start asc, length
-  asc) and greedily accepted with per-class token occupancy (overlaps resolved).
+  asc) and greedily accepted against that class's OWN token-occupancy array
+  ``occ[c]``: overlaps are resolved WITHIN a class, but spans of different
+  classes may co-occur on the same tokens (classes are not mutually exclusive --
+  a composite can be ORGANIC + INORGANIC, and POLYMER/ORGANIC must not block
+  CHEM_OR_MAT spans).
 - **disjoint** mode: linear DP ``O(L_max * T)`` per class.
 
 Tie-breaks are strict-float comparisons in fixed iteration order: skip beats span
@@ -124,8 +128,10 @@ def _dp_disjoint_kernel(probs, valid, seq_len, t_max, l_max, num_classes):
 
 @njit(nogil=True, parallel=True, cache=True)
 def _threshold_kernel(probs, cand_idx, cand_count, seq_len, t_max, l_max, num_classes):
-    """Greedy occupancy resolution over pre-sorted candidates (deterministic
-    ordering is built on the numpy side with np.lexsort)."""
+    """Greedy per-class occupancy resolution over pre-sorted candidates
+    (deterministic ordering is built on the numpy side with np.lexsort). Each
+    class resolves overlaps against its own ``occ[c]`` array, so spans of
+    different classes may overlap (multi-label)."""
     b_count = probs.shape[0]
     out_start = np.zeros((b_count, num_classes, t_max), dtype=np.int32)
     out_end = np.zeros((b_count, num_classes, t_max), dtype=np.int32)
@@ -134,7 +140,10 @@ def _threshold_kernel(probs, cand_idx, cand_count, seq_len, t_max, l_max, num_cl
 
     for b in prange(b_count):
         n = seq_len[b]
-        occ = np.zeros(n, dtype=np.bool_)
+        # Per-class occupancy: occ[c] blocks only class-c spans, never another
+        # class's. Within a class the greedy (score desc) pass still drops
+        # overlapping lower-score candidates.
+        occ = np.zeros((num_classes, n), dtype=np.bool_)
         for c in range(num_classes):
             cnt = 0
             for i in range(cand_count[b, c]):
@@ -145,13 +154,13 @@ def _threshold_kernel(probs, cand_idx, cand_count, seq_len, t_max, l_max, num_cl
                     continue
                 overlap = False
                 for p in range(start, end):
-                    if occ[p]:
+                    if occ[c, p]:
                         overlap = True
                         break
                 if overlap:
                     continue
                 for p in range(start, end):
-                    occ[p] = True
+                    occ[c, p] = True
                 out_start[b, c, cnt] = start
                 out_end[b, c, cnt] = end
                 out_score[b, c, cnt] = probs[b, idx, c]

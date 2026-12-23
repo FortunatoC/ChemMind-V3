@@ -100,7 +100,7 @@ class TrainConfig:
 @dataclass
 class DecodeConfig:
     mode: str = "threshold"  # "threshold" (multi-label) | "disjoint" (DP)
-    mention_epsilon: float = 0.5  # prune tokens with P(mention) < epsilon at inference
+    mention_epsilon: float = 0.0  # 0.0 disables inference pruning (eval/predict parity); MentionnessHead stays an auxiliary training loss
     temperature: float = 1.0  # T_c, overridden by calib.json
     thresholds: dict[str, float] | None = None  # per-class tau_c; None -> 0.5
 
@@ -130,7 +130,11 @@ class PipelineConfig:
     chunk_size: int = 5000  # docs per ingestion chunk checkpoint
     val_fraction: float = 0.10  # default validation quota (doc-level hash split)
     val_fraction_overrides: dict[str, float] = field(
-        default_factory=lambda: {"polymerabstracts": 0.20}
+        default_factory=lambda: {"polymerabstracts": 0.15}
+    )
+    test_fraction: float = 0.10  # held-out test quota (doc-level hash split)
+    test_fraction_overrides: dict[str, float] = field(
+        default_factory=lambda: {"polymerabstracts": 0.15}
     )
 
     def to_dict(self) -> dict[str, Any]:

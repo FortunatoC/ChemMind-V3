@@ -13,7 +13,12 @@ from chemmind.checkpoint import atomic_write_json, torch_load
 from chemmind.config import ModelConfig, TrainConfig
 from chemmind.ingestion.pipeline import load_examples
 from chemmind.model.network import ChemMindNet
-from chemmind.training.data import ExampleStore, build_dataset_ids, split_for_training
+from chemmind.training.data import (
+    ExampleStore,
+    build_dataset_ids,
+    oversample_rows,
+    split_for_training,
+)
 from chemmind.training.replay import ExperienceReplayBuffer, build_replay_rows
 from chemmind.training.trainer import Trainer
 
@@ -54,6 +59,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--replay", type=Path, default=None,
                         help="experience replay history parquet")
     parser.add_argument("--replay-ratio", type=float, default=0.3)
+    parser.add_argument("--oversample", default=None,
+                        help="train-split oversampling, e.g. 'polymerabstracts=3' "
+                             "(comma-separated); duplicates those datasets' train "
+                             "rows to stabilise rare-class gradients")
     args = parser.parse_args(argv)
 
     bootstrap(args.seed)
@@ -74,6 +83,13 @@ def main(argv: list[str] | None = None) -> int:
             print("error: --class-weight needs exactly 4 values", file=sys.stderr)
             return 2
     train_rows, val_rows = split_for_training(rows, args.val_ratio, args.seed)
+    oversample: dict[str, int] = {}
+    if args.oversample:
+        for part in args.oversample.split(","):
+            name, _, n = part.partition("=")
+            oversample[name.strip()] = int(n)
+    if oversample:
+        train_rows = oversample_rows(train_rows, oversample)
     dataset_ids = build_dataset_ids(rows)
 
     mode = resolve_mode(args.mode, args.run_root)
@@ -109,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
             "seed": args.seed,
             "val_ratio": args.val_ratio,
             "split_mode": "random" if args.val_ratio > 0 else "column",
+            "oversample": oversample,
             "model_cfg": ModelConfig().to_dict(),
         },
         run_dir / "meta.json",

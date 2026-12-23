@@ -83,7 +83,7 @@ def test_snapshot_name_stable_and_input_sensitive():
     cfg = PipelineConfig()
     src = [SourceSpec("bratfix", "brat", path="/x")]
     n1 = snapshot_name(cfg, src, {})
-    assert n1.startswith("s2_")
+    assert n1.startswith("s4_")
     assert snapshot_name(PipelineConfig(), src, {}) == n1
     other = [SourceSpec("other", "brat", path="/y")]
     assert snapshot_name(cfg, other, {}) != n1
@@ -169,7 +169,7 @@ def test_hard_negative_and_dataset_mask_columns(tmp_path):
     assert rows[0]["span_labels"] == [[], []]
     assert report.stats.get("hard_negative_spans") == 2
     assert rows[0]["dataset_mask"] == [1, 1, 1, 1]  # unknown dataset -> default
-    assert rows[0]["split"] in ("train", "val")
+    assert rows[0]["split"] in ("train", "val", "test")
     # NEG-only surfaces never enter conflicts.json
     conflicts = json.loads((out / "conflicts.json").read_text())
     assert conflicts == []
@@ -178,12 +178,12 @@ def test_hard_negative_and_dataset_mask_columns(tmp_path):
 def test_split_and_dataset_mask_columns(tmp_path):
     out, report = _ingest_brat(tmp_path)
     rows = load_examples(out)
-    assert all(r["split"] in ("train", "val") for r in rows)
+    assert all(r["split"] in ("train", "val", "test") for r in rows)
     # single-doc fixture -> all rows share the document-level split
     assert len({r["split"] for r in rows}) == 1
     assert all(r["dataset_mask"] == [1, 1, 1, 1] for r in rows)  # unknown dataset
     meta = json.loads((out / "snapshot_meta.json").read_text())
-    assert meta["schema"] == 2
+    assert meta["schema"] == 4
     assert "val_fraction" in meta["pipe_cfg"]
 
 

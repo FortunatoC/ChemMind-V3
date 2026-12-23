@@ -73,6 +73,43 @@ def test_threshold_resolves_overlaps_by_score():
     assert spans == [(0, 2)]  # higher score kept, overlap dropped
 
 
+def test_threshold_multilabel_cross_class_not_blocked():
+    # Per-class occupancy (multi-label): spans of DIFFERENT classes may share
+    # tokens. A single shared occupancy array would drop the later class's span;
+    # per-class occ[c] keeps both -- classes are not mutually exclusive (a
+    # composite can be ORGANIC + INORGANIC on the same tokens).
+    seq_len = np.array([3])
+    k, mask = _geometry(seq_len)
+    probs = np.zeros((1, k, C), dtype=np.float32)
+    probs[0, 0 * L + 0, 0] = 0.9  # ORGANIC   span (0,1)
+    probs[0, 0 * L + 0, 1] = 0.8  # INORGANIC span (0,1) -- same tokens
+    taus = np.full(C, 0.5, dtype=np.float32)
+    out = decode_threshold(probs, mask, seq_len, L, taus)
+    by_label: dict[str, list] = {}
+    for e in out[0]:
+        by_label.setdefault(e.label, []).append((e.start, e.end))
+    assert by_label.get("ORGANIC") == [(0, 1)]
+    assert by_label.get("INORGANIC") == [(0, 1)]
+
+
+def test_threshold_per_class_occupancy_within_and_cross():
+    # Within a class the greedy (score desc) pass still drops overlapping
+    # lower-score candidates; across classes each occ[c] is independent, so
+    # POLYMER/ORGANIC-style firing never blocks another class's span.
+    seq_len = np.array([4])
+    k, mask = _geometry(seq_len)
+    probs = np.zeros((1, k, C), dtype=np.float32)
+    probs[0, 0 * L + 1, 0] = 0.95  # ORGANIC   span (0,2)
+    probs[0, 1 * L + 0, 0] = 0.90  # ORGANIC   span (1,2) overlaps (0,2)
+    probs[0, 0 * L + 0, 1] = 0.85  # INORGANIC span (0,1) on the same tokens
+    taus = np.full(C, 0.5, dtype=np.float32)
+    out = decode_threshold(probs, mask, seq_len, L, taus)
+    organic = sorted((e.start, e.end) for e in out[0] if e.label == "ORGANIC")
+    inorganic = sorted((e.start, e.end) for e in out[0] if e.label == "INORGANIC")
+    assert organic == [(0, 2)]    # within-class: higher score kept, overlap dropped
+    assert inorganic == [(0, 1)]  # cross-class: not blocked by ORGANIC
+
+
 def test_threshold_deterministic_across_calls():
     rng = np.random.default_rng(3)
     seq_len = np.array([6, 3])

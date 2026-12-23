@@ -174,6 +174,7 @@ class Trainer:
                     class_mask=batch["class_mask"],
                     class_weight=self._class_weight,
                     pos_weight=self._pos_weight,
+                    span_class_ignore=batch.get("span_class_ignore"),
                 )
                 mention_loss = mention_bce_loss(
                     out.mention_logits, batch["mention_targets"], batch["mention_mask"]

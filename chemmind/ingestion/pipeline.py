@@ -51,6 +51,7 @@ EXAMPLE_SCHEMA = pa.schema(
         ("span_starts", pa.list_(pa.int32())),
         ("span_ends", pa.list_(pa.int32())),
         ("span_labels", pa.list_(pa.list_(pa.string()))),
+        ("span_ignored", pa.list_(pa.list_(pa.string()))),
         ("tier_weight", pa.float64()),
         ("split", pa.string()),
         ("dataset_mask", pa.list_(pa.int8())),
@@ -89,7 +90,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
 
     payload = json.dumps(
         {
-            "schema": 2,
+            "schema": 4,
             "pipe_cfg": pipe_cfg.to_dict(),
             "sources": [
                 {"dataset": s.dataset, "fmt": s.fmt, "path": s.path, "hf_repo": s.hf_repo}
@@ -101,26 +102,33 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
     )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:6]
     day = datetime.date.today().strftime("%Y.%m.%d")
-    return f"s2_{day}_{digest}"
+    return f"s4_{day}_{digest}"
 
 
 def _doc_split(dataset: str, text: str, pipe_cfg: PipelineConfig) -> str:
-    """Deterministic document-level train/val split.
+    """Deterministic document-level train/val/test split.
 
     SHA-256 of the normalized (unicode-folded, lowercased) document text maps
-    to a [0, 10000) bucket; below the dataset's validation quota -> "val".
-    Whole documents (all their sentences) share the split, so no document
-    leaks across train/val.
+    to a [0, 10000) bucket; the validation quota -> "val", then the test quota
+    -> "test", else "train". Whole documents (all their sentences) share the
+    split, so no document leaks across splits. The held-out "test" split is
+    never trained on or calibrated against (final Quality Gate / report only).
     """
-    quota = pipe_cfg.val_fraction_overrides.get(
-        dataset.strip().lower(), pipe_cfg.val_fraction
-    )
-    if quota <= 0.0:
+    key = dataset.strip().lower()
+    val_frac = pipe_cfg.val_fraction_overrides.get(key, pipe_cfg.val_fraction)
+    test_frac = pipe_cfg.test_fraction_overrides.get(key, pipe_cfg.test_fraction)
+    if val_frac <= 0.0 and test_frac <= 0.0:
         return "train"
     norm = normalize_unicode(text).lower()
     digest = hashlib.sha256(norm.encode("utf-8")).hexdigest()
     bucket = int(digest[:8], 16) % 10_000
-    return "val" if bucket < round(quota * 10_000) else "train"
+    val_cut = round(val_frac * 10_000)
+    test_cut = val_cut + round(test_frac * 10_000)
+    if bucket < val_cut:
+        return "val"
+    if bucket < test_cut:
+        return "test"
+    return "train"
 
 
 def _map_annotations(
@@ -131,16 +139,20 @@ def _map_annotations(
     sent_len: int,
     stats: dict[str, int],
     dataset: str,
-) -> tuple[list[tuple[int, int, tuple[str, ...]]], list[dict]]:
-    """Char-anchored annotations -> (sentence-local char spans with classes,
-    conflict records). Spans overlapping the sentence are clipped to it.
+) -> tuple[list[tuple[int, int, tuple[str, ...], tuple[str, ...]]], list[dict]]:
+    """Char-anchored annotations -> (sentence-local char spans with classes and
+    per-span ignored classes, conflict records). Spans are clipped to the
+    sentence window.
 
     A raw label present in ``label_map`` with an empty class tuple is an
     explicit hard negative: the span is kept with zero target classes.
     Raw labels absent from the map are dropped (``dropped_unmapped``).
+    A raw label ``MONOMER`` (polymerabstracts) marks an organic molecule
+    annotated as CHEM_OR_MAT; supervising ORGANIC=0 on it is a contradictory
+    negative gradient, so ``ORGANIC`` is added to the span's ignored classes.
     Conflict records carry dataset + raw label + target class (or ``NEG``).
     """
-    out: list[tuple[int, int, tuple[str, ...]]] = []
+    out: list[tuple[int, int, tuple[str, ...], tuple[str, ...]]] = []
     conflicts: list[dict] = []
     for ann in annotations:
         cs, ce = int(ann["start"]), int(ann["end"])
@@ -163,8 +175,11 @@ def _map_annotations(
             stats["dropped_stopwords"] = stats.get("dropped_stopwords", 0) + 1
             continue
         mapped: set[str] = set()
+        ignored: set[str] = set()
         for raw, classes in explicit:
             mapped.update(classes)
+            if raw == "MONOMER":
+                ignored.add("ORGANIC")
             for cls in sorted(classes):
                 conflicts.append(
                     {"surface": local_surface, "class": cls, "dataset": dataset, "raw": raw}
@@ -173,10 +188,13 @@ def _map_annotations(
                 conflicts.append(
                     {"surface": local_surface, "class": "NEG", "dataset": dataset, "raw": raw}
                 )
-        if mapped:
-            out.append((cs - sent_offset, ce - sent_offset, tuple(sorted(mapped))))
-        else:
-            out.append((cs - sent_offset, ce - sent_offset, ()))
+        ignored -= mapped  # a positively-supervised class is never ignored
+        out.append((
+            cs - sent_offset,
+            ce - sent_offset,
+            tuple(sorted(mapped)),
+            tuple(sorted(ignored)),
+        ))
     return out, conflicts
 
 
@@ -224,14 +242,16 @@ def _process_doc(
             sent.text, annotations, label_map, sent.char_offset, len(sent.text), stats, dataset
         )
         conflicts.extend(sent_conflicts)
-        # char span -> token span, then merge labels of identical token spans.
+        # char span -> token span, then merge labels + ignored of identical spans.
         merged: dict[tuple[int, int], set[str]] = defaultdict(set)
-        for cs, ce, classes in spans:
+        merged_ignore: dict[tuple[int, int], set[str]] = defaultdict(set)
+        for cs, ce, classes, ignored in spans:
             tspan = _char_span_to_token_span(sent_tokens, cs, ce)
             if tspan is None:
                 stats["dropped_no_tokens"] += 1
                 continue
             merged[tspan].update(classes)
+            merged_ignore[tspan].update(ignored)
         n_tokens = len(sent_tokens)
         chunks: list[tuple[int, int]] = []
         if n_tokens <= pipe_cfg.t_max:
@@ -244,6 +264,7 @@ def _process_doc(
             span_starts: list[int] = []
             span_ends: list[int] = []
             span_labels: list[list[str]] = []
+            span_ignored: list[list[str]] = []
             for (ts, te), classes in sorted(merged.items()):
                 lts, lte = ts - i0, te - i0  # clip to chunk
                 lts = max(lts, 0)
@@ -254,6 +275,7 @@ def _process_doc(
                 span_starts.append(lts)
                 span_ends.append(lte)
                 span_labels.append(list(classes))
+                span_ignored.append(sorted(merged_ignore[(ts, te)]))
                 if not classes:
                     stats["hard_negative_spans"] += 1
             buckets, byte_ids = token_features(
@@ -277,6 +299,7 @@ def _process_doc(
                     "span_starts": span_starts,
                     "span_ends": span_ends,
                     "span_labels": span_labels,
+                    "span_ignored": span_ignored,
                     "tier_weight": tier_weight(dataset),
                     "split": split,
                     "dataset_mask": dmask,
@@ -425,7 +448,7 @@ def ingest(
     atomic_write_json(conflicts, out_dir / "conflicts.json")
     atomic_write_json(
         {
-            "schema": 2,
+            "schema": 4,
             "pipe_cfg": pipe_cfg.to_dict(),
             "n_docs_in": n_docs_in,
             "n_docs_kept": len(kept),

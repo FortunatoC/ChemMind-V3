@@ -146,3 +146,20 @@ def test_focal_class_mask_removes_supervision():
     cm2[1, :] = 0.0
     only0 = masked_focal_loss(logits, targets, mask, class_mask=cm2)
     assert only0.item() < base.item()
+
+
+def test_focal_span_class_ignore_all_zero_loss():
+    # ignoring every (span, class) pair zeroes all per-element terms -> loss 0
+    logits, targets, mask = _inputs()
+    ignore = torch.ones(2, 6, 4, dtype=torch.bool)
+    loss = masked_focal_loss(logits, targets, mask, span_class_ignore=ignore)
+    assert loss.item() == 0.0
+
+
+def test_focal_span_class_ignore_changes_loss():
+    logits, targets, mask = _inputs()
+    base = masked_focal_loss(logits, targets, mask)
+    ignore = torch.zeros(2, 6, 4, dtype=torch.bool)
+    ignore[0, 0, 1] = True  # remove the only positive of example 0 (both terms)
+    ignored = masked_focal_loss(logits, targets, mask, span_class_ignore=ignore)
+    assert not torch.allclose(ignored, base)

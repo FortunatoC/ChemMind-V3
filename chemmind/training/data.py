@@ -51,22 +51,44 @@ def split_rows(
     return train, val
 
 
-def split_by_column(rows: Sequence[dict]) -> tuple[list[dict], list[dict]]:
+def split_by_column(
+    rows: Sequence[dict],
+) -> tuple[list[dict], list[dict], list[dict]]:
     """Split by the ingestion-stamped ``split`` column (document-level hash
-    split). Rows without the column default to train (pre-v2 snapshots)."""
-    train = [row for row in rows if row.get("split") != "val"]
+    split) into (train, val, test). Rows without the column default to train
+    (pre-v2 snapshots); the held-out ``test`` split is returned separately and
+    must never be trained on or calibrated against."""
+    train = [row for row in rows if row.get("split") not in ("val", "test")]
     val = [row for row in rows if row.get("split") == "val"]
-    return train, val
+    test = [row for row in rows if row.get("split") == "test"]
+    return train, val, test
 
 
 def split_for_training(
     rows: Sequence[dict], val_ratio: float, seed: int
 ) -> tuple[list[dict], list[dict]]:
     """val_ratio > 0: seeded random split (explicit override);
-    val_ratio == 0: ingestion-stamped ``split`` column (default)."""
+    val_ratio == 0: ingestion-stamped ``split`` column (default).
+    Held-out ``test`` rows are excluded from both returned splits in either
+    mode (retrieve the test split via :func:`split_by_column`)."""
     if val_ratio > 0:
-        return split_rows(rows, val_ratio, seed)
-    return split_by_column(rows)
+        pool = [row for row in rows if row.get("split") != "test"]
+        return split_rows(pool, val_ratio, seed)
+    train, val, _test = split_by_column(rows)
+    return train, val
+
+
+def oversample_rows(rows: Sequence[dict], factors: dict[str, int]) -> list[dict]:
+    """Repeat each row of datasets in ``factors`` (dataset -> integer
+    multiplier, e.g. ``{"polymerabstracts": 3}``) ``multiplier`` times. Apply
+    to the TRAIN split only (never val/test) to stabilise rare-class gradients.
+    """
+    out: list[dict] = []
+    for row in rows:
+        out.append(row)
+        for _ in range(factors.get(row.get("dataset", ""), 1) - 1):
+            out.append(row)
+    return out
 
 
 def build_dataset_ids(rows: Sequence[dict], extra: Sequence[str] = ()) -> dict[str, int]:
@@ -129,6 +151,7 @@ def collate_fn(
     byte_ids = torch.zeros((b, t, max_bytes), dtype=torch.long)
     seq_len = torch.zeros(b, dtype=torch.long)
     span_targets = torch.zeros((b, t * l_max, NUM_CLASSES), dtype=torch.float32)
+    span_class_ignore = torch.zeros((b, t * l_max, NUM_CLASSES), dtype=torch.bool)
     span_valid = torch.zeros((b, t * l_max), dtype=torch.bool)
     mention_targets = torch.zeros((b, t), dtype=torch.float32)
     token_mask = torch.zeros((b, t), dtype=torch.bool)
@@ -155,7 +178,10 @@ def collate_fn(
         else:
             class_mask[i] = 1.0  # pre-v2 rows: supervise all classes
 
-        for ts, te, labels in zip(row["span_starts"], row["span_ends"], row["span_labels"]):
+        span_ignored = row.get("span_ignored")  # list[list[str]] parallel to spans
+        for j, (ts, te, labels) in enumerate(
+            zip(row["span_starts"], row["span_ends"], row["span_labels"])
+        ):
             ts, te = int(ts), int(te)
             if not labels:
                 continue  # explicit hard negative: zero targets, never a mention
@@ -171,6 +197,11 @@ def collate_fn(
             idx = ts * l_max + (length - 1)
             for label in labels:
                 span_targets[i, idx, CLASS_TO_INDEX[label]] = 1.0
+            if span_ignored is not None and j < len(span_ignored):
+                for ign in span_ignored[j]:
+                    ci = CLASS_TO_INDEX.get(ign)
+                    if ci is not None:
+                        span_class_ignore[i, idx, ci] = True
 
         for t_idx in range(n):
             for l_idx in range(l_max):
@@ -198,6 +229,7 @@ def collate_fn(
         "token_mask": token_mask,
         "mention_mask": mention_mask,
         "span_ignore": span_ignore,
+        "span_class_ignore": span_class_ignore,
         "weights": weights,
         "class_mask": class_mask,
         "dataset_id": dataset_id,

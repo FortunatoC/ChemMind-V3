@@ -1,8 +1,13 @@
 """Post-training calibration (spec §3 step 4): temperature ``T_c`` + per-class
 thresholds ``tau_c`` on the validation set, saved atomically as ``calib.json``.
 
-Search is coordinate ascent over fixed deterministic grids; ties resolve to the
-first (smaller temperature / lower threshold) candidate.
+Two decoupled stages over fixed deterministic grids (ties resolve to the first:
+smaller temperature / lower threshold):
+
+1. ``T_c`` minimizes each class's BCE NLL on the rows where it is supervised
+   (temperature scaling is class-separable: ``T_c`` enters only its class term).
+2. ``tau_c`` maximizes each class's span F1 on its own supervised rows, with
+   per-class token occupancy in the decoder (no cross-class token stealing).
 """
 
 from __future__ import annotations
@@ -62,22 +67,29 @@ def collect_val_arrays(
     return batches
 
 
-def _macro_at(
+def _result_at(
     batches: list[dict], temperature, tau: np.ndarray, l_max: int
-) -> tuple[float, dict]:
-    # ``temperature`` is a scalar float or a per-class (C,) array; both broadcast
-    # over the class dim of ``logits`` (B, K, C).
+) -> dict:
+    """Decode + span_f1 at per-class temperature/thresholds; returns the full
+    span_f1 result (``per_class`` + ``macro_f1``).
+
+    ``temperature`` is a scalar float or a per-class (C,) array; both broadcast
+    over the class dim of ``logits`` (B, K, C). decode_threshold uses PER-CLASS
+    token occupancy, so each class's decoded spans depend only on its own
+    (T_c, tau_c) -- classes never block one another.
+    """
     t = np.asarray(temperature, dtype=np.float32)
     predictions: list[frozenset] = []
     golds: list[frozenset] = []
     class_masks: list = []
     for item in batches:
         # Clip before exp(): at small T, |logits/T| can exceed ~88 and overflow
-        # float32. sigmoid is 0/1 to within ~1e-21 beyond +-50, so clipping is exact.
+        # float32. sigmoid is 0/1 to within ~1e-21 beyond +-50, so clipping does
+        # not change any prob >= tau comparison.
         x = np.clip(item["logits"] / t, np.float32(-50.0), np.float32(50.0))
-        probs = 1.0 / (1.0 + np.exp(-x))
+        probs = (1.0 / (1.0 + np.exp(-x))).astype(np.float32)
         per_example = decode_threshold(
-            probs.astype(np.float32), item["span_mask"], item["seq_len"], l_max, tau
+            probs, item["span_mask"], item["seq_len"], l_max, tau
         )
         # decode_threshold returns one entity list per example; keep example
         # order aligned with golds for span_f1's zip.
@@ -86,8 +98,29 @@ def _macro_at(
         )
         golds.extend(item["golds"])
         class_masks.extend(item["class_mask"])  # (C,) per example
-    result = span_f1(predictions, golds, class_masks)
-    return result["macro_f1"], result
+    return span_f1(predictions, golds, class_masks)
+
+
+def _class_nll_at(batches: list[dict], temperature, c: int) -> float:
+    """Mean BCE NLL of class ``c`` over the valid spans of the rows where it is
+    supervised (``class_mask[:, c] == 1``), at temperature ``temperature[c]``.
+
+    Temperature scaling is class-separable: ``T_c`` enters only this class's
+    term, so each class's temperature is optimized independently and the
+    calibrated NLL cannot end up worse than the T=1 baseline.
+    """
+    t_c = np.float32(np.asarray(temperature, dtype=np.float32)[c])
+    num = den = 0.0
+    for item in batches:
+        x = np.clip(item["logits"][:, :, c] / t_c, np.float32(-50.0), np.float32(50.0))
+        p = np.clip(1.0 / (1.0 + np.exp(-x)), 1e-7, 1.0 - 1e-7)
+        target_c = item["targets"][:, :, c]
+        bce = -(target_c * np.log(p) + (1.0 - target_c) * np.log(1.0 - p))
+        supervised = item["class_mask"][:, c] > 0.5  # (B,)
+        m = item["valid"] & supervised[:, None]  # (B, K)
+        num += float((bce * m).sum())
+        den += int(m.sum())
+    return num / den if den else 0.0
 
 
 def calibrate(
@@ -101,60 +134,75 @@ def calibrate(
 ) -> dict:
     """Return ``{"temperature", "thresholds", "metrics"}`` (JSON-safe).
 
-    ``temperature`` is a per-class vector ``T_c`` (list of ``len(CLASSES)`` floats):
-    each class's temperature is optimized independently on the rows with
-    ``class_mask[:, c] == 1`` (span_f1 restricts each class's F1 to its supervised
-    rows). Coordinate ascent over fixed grids; ties -> first (smaller T / lower tau).
+    Two decoupled stages over fixed grids (ties -> first: smaller T / lower tau):
+
+    1. **T_c on NLL** -- each class's temperature minimizes that class's BCE NLL
+       over the rows with ``class_mask[:, c] == 1``. Temperature scaling is
+       class-separable and T=1.0 is a grid candidate, so the calibrated NLL does
+       not rise above the uncalibrated baseline.
+    2. **tau_c on F1** -- with T_c fixed and per-class occupancy in
+       decode_threshold, each class's threshold maximizes that class's F1 on its
+       own supervised rows, independently (no cross-class token stealing).
+
+    ``temperature`` is a per-class vector (list of ``len(CLASSES)`` floats).
     """
     batches = collect_val_arrays(model, model_cfg, val_loader, device, max_examples)
     if not batches:
         raise ValueError("empty validation set: nothing to calibrate on")
     l_max = model_cfg.l_max
+    num_classes = len(CLASSES)
 
-    # Per-class (T_c, tau_c) coordinate ascent on macro_f1, classes in CLASSES
-    # order. decode_threshold's token occupancy is GLOBAL (one ``occ`` array
-    # shared across classes, resolved in CLASSES order), so class c's T/tau also
-    # affect the F1 of later classes through the tokens they occupy. Optimizing
-    # each class against the joint macro_f1 (not just its own F1) avoids greedily
-    # stealing tokens from later classes. span_f1 computes each class's F1 only
-    # over rows with class_mask[:, c] == 1. Ties resolve to the first (smaller T
-    # / lower tau) candidate.
-    T_vec = np.ones(len(CLASSES), dtype=np.float32)
-    tau = np.full(len(CLASSES), 0.5, dtype=np.float32)
-    for c in range(len(CLASSES)):
-        best_t, best_tau, best_macro = float(T_vec[c]), float(tau[c]), -1.0
+    # Stage 1: per-class T_c minimizing per-class NLL (class-separable).
+    T_vec = np.ones(num_classes, dtype=np.float32)
+    for c in range(num_classes):
+        best_t, best_nll = 1.0, float("inf")
         for t in t_grid:
-            for candidate in tau_grid:
-                probe_t = T_vec.copy()
-                probe_t[c] = t
-                probe_tau = tau.copy()
-                probe_tau[c] = candidate
-                macro, _ = _macro_at(batches, probe_t, probe_tau, l_max)
-                if macro > best_macro:
-                    best_macro = macro
-                    best_t = float(t)
-                    best_tau = float(candidate)
+            probe = T_vec.copy()
+            probe[c] = t
+            nll_c = _class_nll_at(batches, probe, c)
+            if nll_c < best_nll:
+                best_nll = nll_c
+                best_t = float(t)
         T_vec[c] = best_t
+
+    # Stage 2: per-class tau_c maximizing per-class F1 (T_c fixed; per-class
+    # occupancy => class c's F1 depends only on tau_c, so no class sacrifices
+    # another to free tokens).
+    tau = np.full(num_classes, 0.5, dtype=np.float32)
+    for c in range(num_classes):
+        best_tau, best_f1 = 0.5, -1.0
+        for candidate in tau_grid:
+            probe_tau = tau.copy()
+            probe_tau[c] = candidate
+            f1_c = _result_at(batches, T_vec, probe_tau, l_max)["per_class"][CLASSES[c]]["f1"]
+            if f1_c > best_f1:
+                best_f1 = f1_c
+                best_tau = float(candidate)
         tau[c] = best_tau
 
-    final_macro, final_result = _macro_at(batches, T_vec, tau, l_max)
-    # NLL at the per-class calibrated temperature (probs = sigmoid(logits / T_c)).
-    nll_num = nll_den = 0.0
-    for item in batches:
-        nll = bce_nll(
-            item["logits"] / T_vec, item["targets"], item["valid"],
-            class_mask=item["class_mask"],
-        )
-        n = int(item["valid"].sum())
-        nll_num += nll * n
-        nll_den += n
-    calib_nll = nll_num / nll_den if nll_den else 0.0
+    final_result = _result_at(batches, T_vec, tau, l_max)
+
+    # Weighted NLL at the calibrated T_c and at the T=1 baseline (raw logits);
+    # the baseline matches trainer._validate's NLL for a direct comparison.
+    def _weighted_nll(scale):
+        num = den = 0.0
+        for item in batches:
+            logits = item["logits"] if scale is None else item["logits"] / scale
+            nll = bce_nll(
+                logits, item["targets"], item["valid"], class_mask=item["class_mask"]
+            )
+            n = int(item["valid"].sum())
+            num += nll * n
+            den += n
+        return num / den if den else 0.0
+
     return {
         "temperature": [float(x) for x in T_vec],
         "thresholds": {cls: float(tau[i]) for i, cls in enumerate(CLASSES)},
         "metrics": {
-            "macro_f1": final_macro,
-            "nll": calib_nll,
+            "macro_f1": final_result["macro_f1"],
+            "nll": _weighted_nll(T_vec),
+            "nll_uncalibrated": _weighted_nll(None),
             "per_class": final_result["per_class"],
             "calibrated": True,
         },

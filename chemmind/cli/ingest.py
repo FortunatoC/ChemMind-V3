@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
         "or DATASET:hf:REPO_ID for Hugging Face downloads",
     )
     parser.add_argument("--out", type=Path, default=None,
-                        help="output snapshot dir (default: data/processed/s1_<date>_<hash>)")
+                        help="output snapshot dir (default: data/processed/s<schema>_<date>_<hash>)")
     parser.add_argument("--n-proc", type=int, default=None,
                         help="CPU processes for parsing/processing (default min(8, cpu//2))")
     parser.add_argument("--t-max", type=int, default=256)

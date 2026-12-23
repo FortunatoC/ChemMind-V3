@@ -79,7 +79,10 @@ def predict_text(text: str, model, model_cfg: ModelConfig, device: str, temperat
             out = model(batch["buckets"], batch["byte_ids"], batch["seq_len"], None)
     probs = logits_to_probs(out.span_logits, temperature)
     span_mask = out.span_mask.cpu().numpy()
-    if epsilon is not None:
+    if epsilon is not None and epsilon > 0:
+        # epsilon == 0.0 (default) disables pruning: validation/calibration never
+        # prune, so predict must not either (eval/predict parity). MentionnessHead
+        # stays an auxiliary training loss.
         mention_probs = torch.sigmoid(out.mention_logits).squeeze(-1).cpu().numpy()
         span_mask = prune_spans_by_mention(span_mask, mention_probs, model_cfg.l_max, epsilon)
     entities = decode(
@@ -121,8 +124,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--calib", type=Path, default=None,
                         help="calib.json (default: none -> T=1.0, tau=0.5)")
     parser.add_argument("--mode", choices=["threshold", "disjoint"], default="threshold")
-    parser.add_argument("--epsilon", type=float, default=0.5,
-                        help="mentionness pruning threshold (spec phase 3); <0 disables")
+    parser.add_argument("--epsilon", type=float, default=0.0,
+                        help="mentionness pruning threshold; 0.0 (default) disables "
+                            "pruning for eval/predict parity (never 0.5: it nullifies "
+                            "bc5cdr recall, dropping ~94pct of its gold tokens)")
     parser.add_argument("--temperature", type=float, default=None,
                         help="override T_c from calib")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])

@@ -21,6 +21,7 @@ def masked_focal_loss(
     class_mask: torch.Tensor | None = None,
     class_weight: torch.Tensor | None = None,
     pos_weight: torch.Tensor | None = None,
+    span_class_ignore: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """logits/targets: (B, K, C); span_mask: (B, K) bool; example_weights: (B,).
 
@@ -30,6 +31,10 @@ def masked_focal_loss(
     and negative terms (class rebalancing; e.g. down-weight CHEM_OR_MAT).
     ``pos_weight``: (C,) float — per-class weight on the POSITIVE term only
     (keep >= 1.0; < 1.0 would suppress recall on frequent classes).
+    ``span_class_ignore``: (B, K, C) bool — True = this (span, class) pair gets
+    NO gradient at all. Finer-grained than ``class_mask`` (which is per-example):
+    e.g. ORGANIC on a MONOMER gold span, whose ORGANIC=0 target would otherwise
+    be a contradictory negative for an organic molecule.
     """
     p = torch.sigmoid(logits)
     log_p = F.logsigmoid(logits)
@@ -43,6 +48,8 @@ def masked_focal_loss(
         per_elem = per_elem * class_weight.view(1, 1, -1)  # both terms
     if class_mask is not None:
         per_elem = per_elem * class_mask.unsqueeze(1)  # (B, 1, C)
+    if span_class_ignore is not None:
+        per_elem = per_elem * (~span_class_ignore).to(per_elem.dtype)  # (B, K, C)
     per_span = per_elem.sum(dim=-1)  # (B, K)
     mask = span_mask.to(per_span.dtype)
     if example_weights is not None:

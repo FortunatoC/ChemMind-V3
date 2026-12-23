@@ -38,5 +38,5 @@ uv run pytest -m "not network"             # pre-deploy
 - `docs/pattern-decisions.md` — architecture decisions (forces, rejected alternatives)
 - `GATES.md` — acceptance ledger (unlazy)
 
-Data snapshots (`data/processed/s1_<date>_<hash>/`), runs (`runs/<ts>_<mode>/`) and
+Data snapshots (`data/processed/s<schema>_<date>_<hash>/`), runs (`runs/<ts>_<mode>/`) and
 releases (`artifacts/releases/v<semver>+d<date>.<seq>/`) are machine-local and gitignored.

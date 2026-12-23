@@ -122,3 +122,25 @@ def test_worker_init_picklable_for_spawn():
     from chemmind.training.data import _worker_init
 
     assert callable(pickle.loads(pickle.dumps(_worker_init)))
+
+
+def test_collate_span_class_ignore():
+    # span_ignored (stamped by the pipeline for MONOMER spans) becomes a
+    # per-span, per-class ignore mask consumed by masked_focal_loss.
+    row = _row(["a", "b", "c"], [(0, 1, ["CHEM_OR_MAT"])])
+    row["span_ignored"] = [["ORGANIC"]]  # parallel to the single span
+    batch = collate_fn([row], l_max=L, max_bytes=8, dataset_ids={},
+                       num_dataset_biases=4)
+    sci = batch["span_class_ignore"]
+    assert sci.shape == (1, 3 * L, 4)
+    assert bool(sci[0, 0 * L + 0, 0])      # ORGANIC (index 0) ignored on span (0,1)
+    assert not bool(sci[0, 0 * L + 0, 3])  # CHEM_OR_MAT itself is not ignored
+    assert not bool(sci[0, 1 * L + 0, 0])  # other spans untouched
+
+
+def test_collate_span_class_ignore_defaults_zero():
+    # rows without the span_ignored column (pre-s4 snapshots) -> all False
+    rows = [_row(["a", "b", "c"], [(0, 1, ["ORGANIC"])])]
+    batch = collate_fn(rows, l_max=L, max_bytes=8, dataset_ids={},
+                       num_dataset_biases=4)
+    assert not bool(batch["span_class_ignore"].any())
