@@ -45,7 +45,12 @@ def minhash_signatures(texts: Sequence[str], num_hashes: int = 128) -> np.ndarra
     shingle_sets = [_shingles(t) for t in texts]
     unique = sorted({s for sh in shingle_sets for s in sh})
     index = {s: i for i, s in enumerate(unique)}
-    sig = np.zeros((len(texts), num_hashes), dtype=np.uint64)
+    # Seed with max so per-block minima ACCUMULATE across blocks. Seeding 0 and
+    # overwriting (the old behaviour) left a doc's signature as its LAST block's
+    # min only, which depends on the global shingle index space: adding any doc
+    # shifted those indices and changed signatures, falsely flagging unrelated
+    # docs as near-dups (254 valid local docs lost in the first s5 build).
+    sig = np.full((len(texts), num_hashes), _U64_MAX, dtype=np.uint64)
 
     for block_start in range(0, len(unique), _BLOCK):
         block = unique[block_start : block_start + _BLOCK]
@@ -62,14 +67,14 @@ def minhash_signatures(texts: Sequence[str], num_hashes: int = 128) -> np.ndarra
             if not local:
                 continue
             cols = np.fromiter(local, dtype=np.int64, count=len(local))
+            base_cols = base[cols]
             for h in range(num_hashes):
                 a, b = _coefficients(h)
-                sig[doc_i, h] = (base[cols] * np.uint64(a) + np.uint64(b)).min()
+                block_min = (base_cols * np.uint64(a) + np.uint64(b)).min()
+                if block_min < sig[doc_i, h]:
+                    sig[doc_i, h] = block_min
 
-    # Docs with no shingles at all get an all-max sentinel row (never matches).
-    for doc_i, shingles in enumerate(shingle_sets):
-        if not shingles:
-            sig[doc_i] = _U64_MAX
+    # Docs with no shingles keep the all-max sentinel from init (never matches).
     return sig
 
 

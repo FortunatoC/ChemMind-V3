@@ -28,6 +28,7 @@ from chemmind.checkpoint import atomic_write_json
 from chemmind.config import PipelineConfig
 from chemmind.ingestion.adapters import RawAnnotation, RawDoc, parse_source
 from chemmind.ingestion.dedup import dedup_docs
+from chemmind.ingestion.weak_bridge import apply_weak_bridge, count_span_classes
 from chemmind.taxonomy import CLASSES, dataset_mask, tier_weight
 from chemmind.text import (
     is_solvent_stopword,
@@ -52,6 +53,7 @@ EXAMPLE_SCHEMA = pa.schema(
         ("span_ends", pa.list_(pa.int32())),
         ("span_labels", pa.list_(pa.list_(pa.string()))),
         ("span_ignored", pa.list_(pa.list_(pa.string()))),
+        ("span_surfaces", pa.list_(pa.string())),
         ("tier_weight", pa.float64()),
         ("split", pa.string()),
         ("dataset_mask", pa.list_(pa.int8())),
@@ -75,11 +77,21 @@ class IngestReport:
     n_examples: int
     conflicts: list[dict]
     stats: dict[str, int] = field(default_factory=dict)
+    weak_bridge: dict = field(default_factory=dict)  # promotion stats + before/after counts
 
 
 def default_label_map() -> dict[str, tuple[str, ...]]:
     """Identity map over the target classes; extend per dataset via CLI."""
     return {cls: (cls,) for cls in CLASSES}
+
+
+# Built-in raw-label maps for sources whose raw labels are not target classes.
+# An empty class tuple ("NEG") is an explicit hard negative. sofc-exp material
+# roles are emitted as CHEM_OR_MAT by the adapter; device/value roles and event
+# triggers are emitted as NEG.
+BUILTIN_LABEL_MAPS: dict[str, dict[str, tuple[str, ...]]] = {
+    "sofc-exp": {"CHEM_OR_MAT": ("CHEM_OR_MAT",), "NEG": ()},
+}
 
 
 def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
@@ -90,7 +102,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
 
     payload = json.dumps(
         {
-            "schema": 4,
+            "schema": 5,
             "pipe_cfg": pipe_cfg.to_dict(),
             "sources": [
                 {"dataset": s.dataset, "fmt": s.fmt, "path": s.path, "hf_repo": s.hf_repo}
@@ -102,7 +114,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
     )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:6]
     day = datetime.date.today().strftime("%Y.%m.%d")
-    return f"s4_{day}_{digest}"
+    return f"s5_{day}_{digest}"
 
 
 def _doc_split(dataset: str, text: str, pipe_cfg: PipelineConfig) -> str:
@@ -245,6 +257,7 @@ def _process_doc(
         # char span -> token span, then merge labels + ignored of identical spans.
         merged: dict[tuple[int, int], set[str]] = defaultdict(set)
         merged_ignore: dict[tuple[int, int], set[str]] = defaultdict(set)
+        merged_surface: dict[tuple[int, int], str] = {}
         for cs, ce, classes, ignored in spans:
             tspan = _char_span_to_token_span(sent_tokens, cs, ce)
             if tspan is None:
@@ -252,6 +265,11 @@ def _process_doc(
                 continue
             merged[tspan].update(classes)
             merged_ignore[tspan].update(ignored)
+            if tspan not in merged_surface:
+                ts0, te0 = tspan
+                s_start = sent_tokens[ts0].start - sent.char_offset
+                s_end = sent_tokens[te0 - 1].end - sent.char_offset
+                merged_surface[tspan] = sent.text[s_start:s_end]
         n_tokens = len(sent_tokens)
         chunks: list[tuple[int, int]] = []
         if n_tokens <= pipe_cfg.t_max:
@@ -265,6 +283,7 @@ def _process_doc(
             span_ends: list[int] = []
             span_labels: list[list[str]] = []
             span_ignored: list[list[str]] = []
+            span_surfaces: list[str] = []
             for (ts, te), classes in sorted(merged.items()):
                 lts, lte = ts - i0, te - i0  # clip to chunk
                 lts = max(lts, 0)
@@ -276,6 +295,7 @@ def _process_doc(
                 span_ends.append(lte)
                 span_labels.append(list(classes))
                 span_ignored.append(sorted(merged_ignore[(ts, te)]))
+                span_surfaces.append(merged_surface.get((ts, te), ""))
                 if not classes:
                     stats["hard_negative_spans"] += 1
             buckets, byte_ids = token_features(
@@ -300,6 +320,7 @@ def _process_doc(
                     "span_ends": span_ends,
                     "span_labels": span_labels,
                     "span_ignored": span_ignored,
+                    "span_surfaces": span_surfaces,
                     "tier_weight": tier_weight(dataset),
                     "split": split,
                     "dataset_mask": dmask,
@@ -405,6 +426,9 @@ def ingest(
 
     total_stats: dict[str, int] = defaultdict(int)
     all_conflicts: list[dict] = []
+    wb_audit: dict[str, dict[str, list[int]]] = defaultdict(
+        lambda: defaultdict(lambda: [0, 0])
+    )
     n_examples = 0
     for dataset in sorted(per_dataset):
         dataset_dir = out_dir / dataset
@@ -426,7 +450,11 @@ def ingest(
             for doc in docs
         ]
         ds = hf_datasets.Dataset.from_list(jobs)
-        label_map = label_maps.get(dataset) or default_label_map()
+        label_map = (
+            label_maps.get(dataset)
+            or BUILTIN_LABEL_MAPS.get(dataset)
+            or default_label_map()
+        )
         worker = functools.partial(_process_doc, label_map=label_map, pipe_cfg=pipe_cfg)
         processed = ds.map(
             worker,
@@ -439,6 +467,19 @@ def ingest(
             all_conflicts.extend(item["conflicts"])
             for k, v in item["stats"].items():
                 total_stats[k] += v
+        # Weak-Bridge Promoter: lift gold CHEM_OR_MAT spans to ORGANIC/INORGANIC
+        # on TRAIN rows of weak-bridge datasets only (val/test stay human-only).
+        before_counts = count_span_classes(rows)
+        rows, wb_stats = apply_weak_bridge(rows)
+        after_counts = count_span_classes(rows)
+        for split, cls_counts in before_counts.items():
+            for cls, n in cls_counts.items():
+                wb_audit[split][cls][0] += n
+        for split, cls_counts in after_counts.items():
+            for cls, n in cls_counts.items():
+                wb_audit[split][cls][1] += n
+        for k, v in wb_stats.items():
+            total_stats[k] += v
         n_written = _write_dataset_chunks(rows, dataset, dataset_dir, pipe_cfg.chunk_size)
         if n_written >= 0:
             n_examples += n_written
@@ -448,12 +489,13 @@ def ingest(
     atomic_write_json(conflicts, out_dir / "conflicts.json")
     atomic_write_json(
         {
-            "schema": 4,
+            "schema": 5,
             "pipe_cfg": pipe_cfg.to_dict(),
             "n_docs_in": n_docs_in,
             "n_docs_kept": len(kept),
             "n_examples": n_examples,
             "n_conflicts": len(conflicts),
+            "weak_bridge_counts": {s: dict(cc) for s, cc in wb_audit.items()},
         },
         out_dir / "snapshot_meta.json",
     )
@@ -464,6 +506,10 @@ def ingest(
         n_examples=n_examples,
         conflicts=conflicts,
         stats=dict(total_stats),
+        weak_bridge={
+            "counts": {s: dict(cc) for s, cc in wb_audit.items()},
+            "promotions": {k: v for k, v in total_stats.items() if k.startswith("wb_")},
+        },
     )
 
 
@@ -510,6 +556,32 @@ def aggregate_conflicts(conflict_records: Sequence[dict], top_n: int) -> list[di
     return multi[:top_n]
 
 
+def _sofc_annotations(out: dict) -> list[tuple[int, int, tuple[str, ...]]]:
+    """sofc-exp event-extraction rows -> annotations.
+
+    MATERIAL roles (``*material``, ``fuel used``) -> ``CHEM_OR_MAT``; DEVICE and
+    VALUE roles + event triggers (the experiment verb) -> ``NEG`` (explicit hard
+    negative). Offsets are char-anchored into the row ``input`` text.
+    """
+    anns: list[tuple[int, int, tuple[str, ...]]] = []
+    for ev_list in (out.get("events") or {}).values():
+        for ev in ev_list:
+            trig = ev.get("trigger") or {}
+            ts, te = trig.get("start"), trig.get("end")
+            if ts is not None and te is not None and te > ts:
+                anns.append((int(ts), int(te), ("NEG",)))
+            for arg in ev.get("arguments") or []:
+                role = str(arg.get("role", "")).strip().lower()
+                s, e = arg.get("start"), arg.get("end")
+                if s is None or e is None or e <= s:
+                    continue
+                if role.endswith("material") or role == "fuel used":
+                    anns.append((int(s), int(e), ("CHEM_OR_MAT",)))
+                else:
+                    anns.append((int(s), int(e), ("NEG",)))
+    return anns
+
+
 def download_hf_docs(
     repo_id: str,
     split: str = "train",
@@ -530,24 +602,31 @@ def download_hf_docs(
     for i, row in enumerate(ds):
         if max_docs is not None and i >= max_docs:
             break
-        text = row.get(text_col) or ""
-        annotations: list = []
-        ents = row.get("entities")
-        if isinstance(ents, dict):
-            starts = ents.get("start", [])
-            ends = ents.get("end", [])
-            labels = ents.get("label", ents.get("type", []))
-            if isinstance(labels, str):
-                labels = [labels] * len(starts)
-            for s, e, lbl in zip(starts, ends, labels):
-                if e > s:
-                    annotations.append((int(s), int(e), (str(lbl),)))
-        elif isinstance(ents, list):
-            for ent in ents:
-                s, e = ent.get("start"), ent.get("end")
-                lbl = ent.get("label") or ent.get("type") or ""
-                if s is not None and e is not None and e > s:
-                    annotations.append((int(s), int(e), (str(lbl),)))
+        out = row.get("output")
+        if isinstance(out, dict) and isinstance(out.get("events"), dict):
+            # sofc-exp event-extraction schema (open-mixb/sofc-exp): material
+            # roles -> CHEM_OR_MAT; device/value roles + triggers -> NEG.
+            text = row.get("input") or row.get(text_col) or ""
+            annotations = _sofc_annotations(out)
+        else:
+            text = row.get(text_col) or ""
+            annotations = []
+            ents = row.get("entities")
+            if isinstance(ents, dict):
+                starts = ents.get("start", [])
+                ends = ents.get("end", [])
+                labels = ents.get("label", ents.get("type", []))
+                if isinstance(labels, str):
+                    labels = [labels] * len(starts)
+                for s, e, lbl in zip(starts, ends, labels):
+                    if e > s:
+                        annotations.append((int(s), int(e), (str(lbl),)))
+            elif isinstance(ents, list):
+                for ent in ents:
+                    s, e = ent.get("start"), ent.get("end")
+                    lbl = ent.get("label") or ent.get("type") or ""
+                    if s is not None and e is not None and e > s:
+                        annotations.append((int(s), int(e), (str(lbl),)))
         docs.append(
             RawDoc(
                 text=text,

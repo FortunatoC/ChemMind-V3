@@ -12,17 +12,18 @@ CLASSES: tuple[str, ...] = ("ORGANIC", "INORGANIC", "POLYMER", "CHEM_OR_MAT")
 CLASS_TO_INDEX: dict[str, int] = {c: i for i, c in enumerate(CLASSES)}
 NUM_CLASSES: int = len(CLASSES)
 
-# Tier hierarchy (spec §2): Tier 1 = 1.0, Tier 2 = 0.5, Tier 3 = 0.2-0.3.
-TIER1_DATASETS: tuple[str, ...] = ("polymerabstracts", "matscholar")
-TIER2_DATASETS: tuple[str, ...] = ("chemu",)
-TIER3_DATASETS: tuple[str, ...] = ("bc5cdr",)
-
+# Source-tier loss weights (spec §2, retuned for V3.1 / schema s5). Higher =
+# cleaner supervision. polymerabstracts (curated polymer NER) stays Tier 1;
+# bc5cdr raised 0.25 -> 0.4 to recover organic drugs (curcumin, doxorubicin,
+# cisplatin) for ORGANIC recall; matscholar trimmed 1.0 -> 0.7 to rebalance.
 SOURCE_TIER_WEIGHTS: dict[str, float] = {
-    **{n: 1.0 for n in TIER1_DATASETS},
-    **{n: 0.5 for n in TIER2_DATASETS},
-    **{n: 0.25 for n in TIER3_DATASETS},
+    "polymerabstracts": 1.0,
+    "matscholar": 0.7,
+    "sofc-exp": 0.6,
+    "chemu": 0.5,
+    "bc5cdr": 0.4,
 }
-DEFAULT_TIER_WEIGHT: float = 0.2  # unknown sources (DBs / gazetteers) -> Tier 3
+DEFAULT_TIER_WEIGHT: float = 0.2  # unknown sources (DBs / gazetteers)
 
 # Per-class supervision mask (1 = supervise, 0 = ignore) per dataset: a dataset
 # only teaches the classes it annotates; masked classes get no gradient from its
@@ -32,6 +33,8 @@ DATASET_MASKS: dict[str, tuple[int, int, int, int]] = {
     "matscholar": (0, 0, 0, 1),        # materials only -> CHEM_OR_MAT
     "chemu": (0, 0, 0, 1),             # reaction chemistry -> CHEM_OR_MAT
     "bc5cdr": (0, 0, 0, 1),            # chemicals only -> CHEM_OR_MAT
+    "sofc-exp": (0, 0, 0, 1),          # SOFC materials -> CHEM_OR_MAT (weak-bridge
+                                       # promoter may lift ORGANIC/INORGANIC on train)
 }
 DEFAULT_DATASET_MASK: tuple[int, int, int, int] = (1, 1, 1, 1)
 

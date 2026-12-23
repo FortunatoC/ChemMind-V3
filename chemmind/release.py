@@ -82,6 +82,7 @@ def build_release(
 
     manifest = {
         "release": name,
+        "model_release": name,  # downstream alias (V3.1); same identifier as "release"
         "code_version": code_version,
         "git_commit": git_commit(),
         "uv_lock_sha256": uv_lock_sha256(),

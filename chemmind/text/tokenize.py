@@ -42,6 +42,14 @@ SOLVENT_STOPWORDS: frozenset[str] = frozenset(
         "xylene",
         "dioxane",
         "diethylether",
+        # Biological buffers (V3.1): PBS escaped as POLYMER (0.582) in the V3.0.0
+        # qualitative test. Filtered as isolated buffer spans (whole-surface match),
+        # never as part of a longer polymer name. The bare acronym is matched
+        # CASE-SENSITIVELY in is_solvent_stopword: "PbS" (lead sulfide) lowercases
+        # to "pbs" but is a real inorganic material that must not be filtered.
+        "pbs",
+        "phosphate buffered saline",
+        "phosphate-buffered-saline",
     }
 )
 
@@ -76,4 +84,17 @@ def tokenize(text: str) -> list[Token]:
 
 
 def is_solvent_stopword(surface: str) -> bool:
-    return surface.strip().lower() in SOLVENT_STOPWORDS
+    """True if the span surface is a solvent/buffer filtered from supervision.
+
+    Case-insensitive for normal words and the unambiguous multi-word buffer
+    phrases. The bare acronym ``PBS`` is the exception: matched case-sensitively
+    (exact uppercase ``PBS`` only) because ``PbS`` (lead sulfide, an inorganic
+    material) lowercases to the same string.
+    """
+    s = surface.strip()
+    low = s.lower()
+    if low not in SOLVENT_STOPWORDS:
+        return False
+    if low == "pbs" and s != "PBS":
+        return False  # PbS / pbs / Pbs -> not the uppercase buffer acronym
+    return True

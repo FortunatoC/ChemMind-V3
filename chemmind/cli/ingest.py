@@ -73,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         "n_conflicts": len(report.conflicts),
         "conflicts_top": report.conflicts[:5],
         "stats": report.stats,
+        "weak_bridge": report.weak_bridge,
     }, indent=2, ensure_ascii=False))
     return 0
 

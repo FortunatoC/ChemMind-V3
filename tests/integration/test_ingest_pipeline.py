@@ -83,7 +83,7 @@ def test_snapshot_name_stable_and_input_sensitive():
     cfg = PipelineConfig()
     src = [SourceSpec("bratfix", "brat", path="/x")]
     n1 = snapshot_name(cfg, src, {})
-    assert n1.startswith("s4_")
+    assert n1.startswith("s5_")
     assert snapshot_name(PipelineConfig(), src, {}) == n1
     other = [SourceSpec("other", "brat", path="/y")]
     assert snapshot_name(cfg, other, {}) != n1
@@ -144,7 +144,7 @@ def test_hf_source_uses_spec_dataset_name_for_tier(tmp_path, monkeypatch):
     assert dataset_complete(out, "bc5cdr")
     rows = load_examples(out)
     assert rows and {r["dataset"] for r in rows} == {"bc5cdr"}
-    assert all(r["tier_weight"] == 0.25 for r in rows)  # bc5cdr is tier 3
+    assert all(r["tier_weight"] == 0.4 for r in rows)  # bc5cdr tier weight 0.4 (V3.1)
 
 
 def test_hard_negative_and_dataset_mask_columns(tmp_path):
@@ -183,7 +183,7 @@ def test_split_and_dataset_mask_columns(tmp_path):
     assert len({r["split"] for r in rows}) == 1
     assert all(r["dataset_mask"] == [1, 1, 1, 1] for r in rows)  # unknown dataset
     meta = json.loads((out / "snapshot_meta.json").read_text())
-    assert meta["schema"] == 4
+    assert meta["schema"] == 5
     assert "val_fraction" in meta["pipe_cfg"]
 
 
