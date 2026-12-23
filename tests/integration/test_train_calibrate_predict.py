@@ -101,7 +101,9 @@ def test_calibrate_writes_json(tmp_path):
     calib = calibrate(trainer.model, ModelConfig(), loader, "cpu", max_examples=8)
     p = write_calibration(calib, tmp_path / "run" / "calib.json")
     payload = json.loads(p.read_text())
-    assert payload["temperature"] > 0
+    assert isinstance(payload["temperature"], list)
+    assert len(payload["temperature"]) == len(CLASSES)
+    assert all(t > 0 for t in payload["temperature"])
     assert set(payload["thresholds"]) == {"ORGANIC", "INORGANIC", "POLYMER", "CHEM_OR_MAT"}
 
 
@@ -218,7 +220,7 @@ def test_calibrate_reproduces_trainer_validate(tmp_path):
         trainer.model, cfg, trainer.val_loader, "cpu",
         t_grid=np.array([1.0]), tau_grid=np.array([0.5]),
     )
-    assert m_calib["temperature"] == 1.0
+    assert all(t == pytest.approx(1.0) for t in m_calib["temperature"])
     assert all(v == pytest.approx(0.5) for v in m_calib["thresholds"].values())
     pc_t = m_trainer["per_class"]
     pc_c = m_calib["metrics"]["per_class"]

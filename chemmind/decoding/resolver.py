@@ -33,13 +33,21 @@ class Entity:
     score: float
 
 
-def logits_to_probs(logits, temperature: float) -> np.ndarray:
-    """torch (B,K,C) logits -> float32 (B,K,C) probabilities on CPU."""
+def logits_to_probs(logits, temperature) -> np.ndarray:
+    """torch (B,K,C) logits -> float32 (B,K,C) probabilities on CPU.
+
+    ``temperature`` is a scalar float or a per-class (C,) array (also accepts a
+    list); a (C,) array divides each class channel by its own temperature.
+    """
     import torch
 
     arr = logits.detach().float().cpu().numpy()
-    if temperature != 1.0:
-        arr = arr / np.float32(temperature)
+    t = np.asarray(temperature, dtype=np.float32)
+    if t.ndim == 0:  # scalar
+        if t != np.float32(1.0):
+            arr = arr / t
+    else:  # per-class (C,): broadcast over the class dim
+        arr = arr / t
     return 1.0 / (1.0 + np.exp(-arr)).astype(np.float32)
 
 

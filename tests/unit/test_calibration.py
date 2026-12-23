@@ -65,7 +65,9 @@ def test_calibration_recovers_perfect_f1_on_separable_logits():
     # INORGANIC recovered perfectly; macro over 4 classes = 1/4.
     assert result["metrics"]["per_class"]["INORGANIC"]["f1"] == 1.0
     assert abs(result["metrics"]["macro_f1"] - 0.25) < 1e-9
-    assert result["temperature"] > 0
+    assert isinstance(result["temperature"], list)
+    assert len(result["temperature"]) == C
+    assert all(t > 0 for t in result["temperature"])
     assert set(result["thresholds"]) == {"ORGANIC", "INORGANIC", "POLYMER", "CHEM_OR_MAT"}
     # NLL is computed at the calibrated temperature (regression: was always None)
     assert isinstance(result["metrics"]["nll"], float)

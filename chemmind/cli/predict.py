@@ -144,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.calib is not None:
         calib = read_json(args.calib)
         if temperature is None:
-            temperature = float(calib.get("temperature", 1.0))
+            # calib["temperature"] may be a scalar or a per-class (C,) list.
+            temperature = calib.get("temperature", 1.0)
         for cls, value in calib.get("thresholds", {}).items():
             if cls in CLASS_TO_INDEX:
                 tau[CLASS_TO_INDEX[cls]] = float(value)

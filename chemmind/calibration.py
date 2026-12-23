@@ -18,7 +18,7 @@ from chemmind.decoding import decode_threshold
 from chemmind.metrics import bce_nll, span_f1
 from chemmind.taxonomy import CLASSES
 
-T_GRID = np.geomspace(0.5, 4.0, 15)
+T_GRID = np.geomspace(0.25, 4.0, 15)
 TAU_GRID = np.arange(0.05, 0.951, 0.05)
 
 
@@ -63,13 +63,19 @@ def collect_val_arrays(
 
 
 def _macro_at(
-    batches: list[dict], temperature: float, tau: np.ndarray, l_max: int
+    batches: list[dict], temperature, tau: np.ndarray, l_max: int
 ) -> tuple[float, dict]:
+    # ``temperature`` is a scalar float or a per-class (C,) array; both broadcast
+    # over the class dim of ``logits`` (B, K, C).
+    t = np.asarray(temperature, dtype=np.float32)
     predictions: list[frozenset] = []
     golds: list[frozenset] = []
     class_masks: list = []
     for item in batches:
-        probs = 1.0 / (1.0 + np.exp(-item["logits"] / np.float32(temperature)))
+        # Clip before exp(): at small T, |logits/T| can exceed ~88 and overflow
+        # float32. sigmoid is 0/1 to within ~1e-21 beyond +-50, so clipping is exact.
+        x = np.clip(item["logits"] / t, np.float32(-50.0), np.float32(50.0))
+        probs = 1.0 / (1.0 + np.exp(-x))
         per_example = decode_threshold(
             probs.astype(np.float32), item["span_mask"], item["seq_len"], l_max, tau
         )
@@ -93,44 +99,50 @@ def calibrate(
     t_grid: np.ndarray = T_GRID,
     tau_grid: np.ndarray = TAU_GRID,
 ) -> dict:
-    """Return ``{"temperature", "thresholds", "metrics"}`` (JSON-safe)."""
+    """Return ``{"temperature", "thresholds", "metrics"}`` (JSON-safe).
+
+    ``temperature`` is a per-class vector ``T_c`` (list of ``len(CLASSES)`` floats):
+    each class's temperature is optimized independently on the rows with
+    ``class_mask[:, c] == 1`` (span_f1 restricts each class's F1 to its supervised
+    rows). Coordinate ascent over fixed grids; ties -> first (smaller T / lower tau).
+    """
     batches = collect_val_arrays(model, model_cfg, val_loader, device, max_examples)
     if not batches:
         raise ValueError("empty validation set: nothing to calibrate on")
     l_max = model_cfg.l_max
 
-    # Stage 1: temperature at baseline tau = 0.5 (ties -> smaller T).
-    baseline_tau = np.full(len(CLASSES), 0.5, dtype=np.float32)
-    best_t = float(t_grid[0])
-    best_macro = float("-inf")
-    for t in t_grid:
-        macro, _ = _macro_at(batches, float(t), baseline_tau, l_max)
-        if macro > best_macro:
-            best_macro = macro
-            best_t = float(t)
+    # Per-class (T_c, tau_c) coordinate ascent on macro_f1, classes in CLASSES
+    # order. decode_threshold's token occupancy is GLOBAL (one ``occ`` array
+    # shared across classes, resolved in CLASSES order), so class c's T/tau also
+    # affect the F1 of later classes through the tokens they occupy. Optimizing
+    # each class against the joint macro_f1 (not just its own F1) avoids greedily
+    # stealing tokens from later classes. span_f1 computes each class's F1 only
+    # over rows with class_mask[:, c] == 1. Ties resolve to the first (smaller T
+    # / lower tau) candidate.
+    T_vec = np.ones(len(CLASSES), dtype=np.float32)
+    tau = np.full(len(CLASSES), 0.5, dtype=np.float32)
+    for c in range(len(CLASSES)):
+        best_t, best_tau, best_macro = float(T_vec[c]), float(tau[c]), -1.0
+        for t in t_grid:
+            for candidate in tau_grid:
+                probe_t = T_vec.copy()
+                probe_t[c] = t
+                probe_tau = tau.copy()
+                probe_tau[c] = candidate
+                macro, _ = _macro_at(batches, probe_t, probe_tau, l_max)
+                if macro > best_macro:
+                    best_macro = macro
+                    best_t = float(t)
+                    best_tau = float(candidate)
+        T_vec[c] = best_t
+        tau[c] = best_tau
 
-    # Stage 2: per-class tau coordinate ascent at the chosen temperature
-    # (ties -> lower threshold).
-    tau = baseline_tau.copy()
-    for c, cls in enumerate(CLASSES):
-        best_c_tau = float(tau[c])
-        best_c_f1 = -1.0
-        for candidate in tau_grid:
-            probe = tau.copy()
-            probe[c] = candidate
-            _, result = _macro_at(batches, best_t, probe, l_max)
-            f1 = result["per_class"][cls]["f1"]
-            if f1 > best_c_f1:
-                best_c_f1 = f1
-                best_c_tau = float(candidate)
-        tau[c] = best_c_tau
-
-    final_macro, final_result = _macro_at(batches, best_t, tau, l_max)
-    # NLL at the calibrated temperature (probs = sigmoid(logits / T)).
+    final_macro, final_result = _macro_at(batches, T_vec, tau, l_max)
+    # NLL at the per-class calibrated temperature (probs = sigmoid(logits / T_c)).
     nll_num = nll_den = 0.0
     for item in batches:
         nll = bce_nll(
-            item["logits"] / np.float32(best_t), item["targets"], item["valid"],
+            item["logits"] / T_vec, item["targets"], item["valid"],
             class_mask=item["class_mask"],
         )
         n = int(item["valid"].sum())
@@ -138,7 +150,7 @@ def calibrate(
         nll_den += n
     calib_nll = nll_num / nll_den if nll_den else 0.0
     return {
-        "temperature": best_t,
+        "temperature": [float(x) for x in T_vec],
         "thresholds": {cls: float(tau[i]) for i, cls in enumerate(CLASSES)},
         "metrics": {
             "macro_f1": final_macro,

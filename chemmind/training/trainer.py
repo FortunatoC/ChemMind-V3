@@ -195,7 +195,9 @@ class Trainer:
 
     def _validate(self) -> dict:
         self.model.eval()
-        temperature = float(self.calib.get("temperature", 1.0))
+        # calib["temperature"] is a scalar or a per-class (C,) list; logits_to_probs
+        # handles both. (NLL below is computed on raw logits, i.e. T=1.)
+        temperature = self.calib.get("temperature", 1.0)
         thresholds = self.calib.get("thresholds")
         tau = np.full(self.model_cfg.num_classes, 0.5, dtype=np.float32)
         if thresholds:
