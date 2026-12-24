@@ -350,6 +350,108 @@ def test_subspan_term_component_ignored():
     assert row["span_ignored"][j] == ["CHEM_OR_MAT", "POLYMER"]
 
 
+# --- s11: dictionary expansion + protection / gradient verification ----------
+
+
+def test_s11_new_dictionary_terms_are_clean_positives():
+    # s11: GO/MWCNT/carbon-nanotube -> _CERAMIC {CHEM_OR_MAT, INORGANIC};
+    # PDA/PVA/PLA -> _POLYMER {CHEM_OR_MAT, POLYMER} + ORGANIC ignored;
+    # DOX/bioactives -> _BIOACTIVE {CHEM_OR_MAT, ORGANIC}. All are clean
+    # positives (not protection spans, no ignored class on the positive side).
+    text = ("The go and mwcnts and carbon nanotubes and pda and "
+            "polyvinyl alcohol and polylactic acid and dox and paclitaxel "
+            "and metformin samples were analyzed.")
+    rows = build_biomaterials_rows([text], _no_predictions)
+    row = rows[0]
+    surfs = {s.lower(): j for j, s in enumerate(row["span_surfaces"])}
+    for term in ("go", "mwcnts", "carbon nanotubes"):
+        assert term in surfs, f"{term} not matched"
+        j = surfs[term]
+        assert set(row["span_labels"][j]) == {"CHEM_OR_MAT", "INORGANIC"}, term
+        assert row["span_ignored"][j] == [], term
+    for term in ("pda", "polyvinyl alcohol", "polylactic acid"):
+        assert term in surfs, f"{term} not matched"
+        j = surfs[term]
+        assert set(row["span_labels"][j]) == {"CHEM_OR_MAT", "POLYMER"}, term
+        assert row["span_ignored"][j] == ["ORGANIC"], term
+    for term in ("dox", "paclitaxel", "metformin"):
+        assert term in surfs, f"{term} not matched"
+        j = surfs[term]
+        assert set(row["span_labels"][j]) == {"CHEM_OR_MAT", "ORGANIC"}, term
+        assert row["span_ignored"][j] == [], term
+
+
+def test_s11_protection_unchanged_after_dictionary_additions():
+    # s11: expanding the dictionary must NOT regress the V3.1.0 false-negative
+    # protection. A prediction that is STILL out of the dictionary (score >=
+    # 0.45) keeps span_ignored on ALL four classes; a NEW dictionary term is a
+    # clean positive, not a protection span.
+    text = "The go and penicillin samples were analyzed."
+    tokens = tokenize(text)
+    pen = next(t for t in tokens if t.text == "penicillin")
+    fake = lambda t: [_pred("penicillin", pen.start, pen.end, score=0.6)]
+    rows = build_biomaterials_rows([text], fake)
+    row = rows[0]
+    j = row["span_surfaces"].index("penicillin")
+    assert row["span_labels"][j] == []
+    assert row["span_ignored"][j] == sorted(ALL_CLASSES)
+    k = row["span_surfaces"].index("go")
+    assert set(row["span_labels"][k]) == {"CHEM_OR_MAT", "INORGANIC"}
+    assert row["span_ignored"][k] == []
+
+
+def test_alginate_subspan_zero_gradient_end_to_end():
+    # s11 (task 3a): the "alginate" sub-span inside "sodium alginate" is a hard
+    # negative carrying the parent's POLYMER/CHEM_OR_MAT in span_ignored.
+    # End-to-end: after collate those (span, class) cells get
+    # span_class_ignore=True and masked_focal_loss gives them EXACTLY zero
+    # gradient (no contradictory negative against standalone "alginate"
+    # positives).
+    import torch
+
+    from chemmind.taxonomy import CLASS_TO_INDEX
+    from chemmind.training.data import collate_fn
+    from chemmind.training.losses import masked_focal_loss
+
+    rows = build_biomaterials_rows(
+        ["Sodium alginate beads formed."], _no_predictions
+    )
+    row = rows[0]
+    sub = [j for j in range(len(row["span_starts"]))
+           if row["span_surfaces"][j].lower().strip("-") == "alginate"
+           and row["span_ends"][j] - row["span_starts"][j] == 1]
+    assert sub, "no alginate sub-span emitted"
+    j = sub[0]
+    assert row["span_labels"][j] == []
+    assert row["span_ignored"][j] == ["CHEM_OR_MAT", "POLYMER"]
+
+    l_max = max(row["span_ends"][k] - row["span_starts"][k]
+                for k in range(len(row["span_starts"])))
+    max_bytes = max(len(bb) for bb in row["byte_ids"])
+    batch = collate_fn([row], l_max=l_max, max_bytes=max_bytes,
+                       dataset_ids={"biomaterials": 0}, num_dataset_biases=4)
+    sci = batch["span_class_ignore"]  # (1, T * l_max, C)
+    T = len(row["tokens"])
+    assert batch["span_targets"].shape[1] == T * l_max
+    ts = row["span_starts"][j]
+    idx = ts * l_max + (row["span_ends"][j] - ts - 1)
+    poly, chem = CLASS_TO_INDEX["POLYMER"], CLASS_TO_INDEX["CHEM_OR_MAT"]
+    assert bool(sci[0, idx, poly])
+    assert bool(sci[0, idx, chem])
+
+    C = len(CLASS_TO_INDEX)
+    logits = torch.zeros(1, batch["span_targets"].shape[1], C,
+                         requires_grad=True)
+    loss = masked_focal_loss(logits, batch["span_targets"], batch["span_valid"],
+                             span_class_ignore=sci)
+    loss.backward()
+    # ignored (span, class) cells contribute exactly zero gradient ...
+    assert logits.grad[0, idx, poly].item() == 0.0
+    assert logits.grad[0, idx, chem].item() == 0.0
+    # ... while the rest of the batch still trains (parent span is positive).
+    assert logits.grad.abs().sum().item() > 0.0
+
+
 def test_single_token_match_has_no_subspan():
     # Task 3a: single-token matches (te - ts == 1) get no sub-span.
     rows = build_biomaterials_rows(["Collagen scaffolds formed."], _no_predictions)

@@ -108,6 +108,18 @@ BIOMATERIALS_TERMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "pmma": _POLYMER,
     "pdms": _POLYMER,
     "polydopamine": _POLYMER,
+    # s11: polymer full forms + abbreviations that were protection-only in s9
+    # (lost when the s10 protection predictor changed to V3.2.0); now clean
+    # positives. _POLYMER => {CHEM_OR_MAT, POLYMER} positive, ORGANIC ignored,
+    # INORGANIC explicit 0.
+    "pda": _POLYMER,
+    "polyvinyl alcohol": _POLYMER,
+    "polylactic acid": _POLYMER,
+    "poly(ethylene glycol)": _POLYMER,
+    # "poly(ethylene glycol)" tokenizes to poly / ( / ethylene / glycol / ) and
+    # the matcher cannot rebuild the parenthesised surface; the un-parenthesised
+    # form is the matchable variant used for supervision.
+    "polyethylene glycol": _POLYMER,
     # --- bioceramics / inorganic nanoparticles / alloys ---
     "hydroxyapatite": _CERAMIC,
     "calcium phosphate": _CERAMIC,
@@ -124,6 +136,16 @@ BIOMATERIALS_TERMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "nitinol": _CERAMIC,
     "zirconia": _CERAMIC,
     "alumina": _CERAMIC,
+    # s11: nanocarbons / nanotubes (were protection-only in s9). _CERAMIC =>
+    # {CHEM_OR_MAT, INORGANIC} positive, ORGANIC/POLYMER explicit 0. NOTE "go"
+    # is the graphene-oxide abbreviation; matching lowercases, so a standalone
+    # lowercase "go" verb also matches (rare in this scientific corpus).
+    "go": _CERAMIC,
+    "mwcnts": _CERAMIC,
+    "mwcnt": _CERAMIC,
+    "swcnts": _CERAMIC,
+    "swcnt": _CERAMIC,
+    "carbon nanotubes": _CERAMIC,
     # --- organic bioactives / crosslinkers ---
     "curcumin": _BIOACTIVE,
     "genipin": _BIOACTIVE,
@@ -135,6 +157,28 @@ BIOMATERIALS_TERMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "resveratrol": _BIOACTIVE,
     "tannic acid": _BIOACTIVE,
     "quercetin": _BIOACTIVE,
+    # s11: doxorubicin abbreviation + standard biomedical organics/crosslinkers
+    # for honest ORGANIC supervision (per_term_budget-balanced). None of these
+    # appear in the polymerabstracts TEST set (rosin / PFSA deliberately NOT
+    # added) so the original5 comparison stays scientifically honest.
+    # _BIOACTIVE => {CHEM_OR_MAT, ORGANIC} positive, INORGANIC/POLYMER 0.
+    "dox": _BIOACTIVE,
+    "paclitaxel": _BIOACTIVE,
+    "metformin": _BIOACTIVE,
+    "aspirin": _BIOACTIVE,
+    "lidocaine": _BIOACTIVE,
+    "ciprofloxacin": _BIOACTIVE,
+    "amoxicillin": _BIOACTIVE,
+    "citric acid": _BIOACTIVE,
+    "lactic acid": _BIOACTIVE,
+    "glycolic acid": _BIOACTIVE,
+    "edc": _BIOACTIVE,
+    "nhs": _BIOACTIVE,
+    "riboflavin": _BIOACTIVE,
+    "beta-carotene": _BIOACTIVE,
+    "cholic acid": _BIOACTIVE,
+    "sorbitol": _BIOACTIVE,
+    "mannitol": _BIOACTIVE,
 }
 
 

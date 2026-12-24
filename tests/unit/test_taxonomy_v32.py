@@ -16,9 +16,9 @@ def test_biomaterials_tier_and_mask():
     assert dataset_mask("biomaterials") == (1, 1, 1, 1)
 
 
-def test_snapshot_name_schema10():
+def test_snapshot_name_schema11():
     src = [SourceSpec("biomaterials", "biomaterials", hf_repo="lamm-mit/x")]
-    assert snapshot_name(PipelineConfig(), src, {}).startswith("s10_")
+    assert snapshot_name(PipelineConfig(), src, {}).startswith("s11_")
 
 
 def test_biomaterials_split_overrides_70_15_15():

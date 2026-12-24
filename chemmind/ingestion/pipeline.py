@@ -38,12 +38,15 @@ from chemmind.text import (
     tokenize,
 )
 
-# Processed-snapshot schema generation. s10: V3.3.0 data interventions —
-# weak-bridge re-bridge (expanded curated ORGANIC), biomaterials sub-span
-# ignored fix, token_starts/ends offset fix. The schema rides inside the
-# snapshot_name digest payload, so bumping it also invalidates cached
-# snapshot names; resume-safety compares it across snapshots (cli/common.py).
-SNAPSHOT_SCHEMA = 10
+# Processed-snapshot schema generation. s11: V3.3.1 biomaterials dictionary
+# expansion — GO/MWCNT/SWCNT/carbon-nanotube (_CERAMIC), PDA/PVA/PLA/PEG-full
+# (_POLYMER), DOX + standard biomedical organics (_BIOACTIVE) become clean
+# positives (they were protection-only in s9 and lost when the s10 protection
+# predictor changed to V3.2.0). original5 carried verbatim from s10, so the
+# val/test labels are untouched. The schema rides inside the snapshot_name
+# digest payload, so bumping it also invalidates cached snapshot names;
+# resume-safety compares it across snapshots (cli/common.py).
+SNAPSHOT_SCHEMA = 11
 
 EXAMPLE_SCHEMA = pa.schema(
     [

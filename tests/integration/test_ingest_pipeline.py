@@ -83,7 +83,7 @@ def test_snapshot_name_stable_and_input_sensitive():
     cfg = PipelineConfig()
     src = [SourceSpec("bratfix", "brat", path="/x")]
     n1 = snapshot_name(cfg, src, {})
-    assert n1.startswith("s10_")
+    assert n1.startswith("s11_")
     assert snapshot_name(PipelineConfig(), src, {}) == n1
     other = [SourceSpec("other", "brat", path="/y")]
     assert snapshot_name(cfg, other, {}) != n1
@@ -183,7 +183,7 @@ def test_split_and_dataset_mask_columns(tmp_path):
     assert len({r["split"] for r in rows}) == 1
     assert all(r["dataset_mask"] == [1, 1, 1, 1] for r in rows)  # unknown dataset
     meta = json.loads((out / "snapshot_meta.json").read_text())
-    assert meta["schema"] == 10
+    assert meta["schema"] == 11
     assert "val_fraction" in meta["pipe_cfg"]
 
 
