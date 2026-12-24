@@ -115,6 +115,34 @@ def main(argv: list[str] | None = None) -> int:
             "fn": pc["fn"],
             "nll": nll[cls],
         }
+
+    # Per-dataset breakdown: identical decode/metric path, rows filtered by
+    # dataset. The test split is stamped at ingest and never trained/calibrated
+    # on, so these are unbiased per-source numbers.
+    per_ds: dict[str, dict] = {}
+    by_ds: dict[str, list] = {}
+    for r in test_rows:
+        by_ds.setdefault(r["dataset"], []).append(r)
+    for ds_name in sorted(by_ds):
+        ds_loader = make_dataloader(
+            ExampleStore(by_ds[ds_name]), model_cfg, train_cfg, dataset_ids,
+            shuffle=False, num_workers=0,
+        )
+        ds_batches = collect_val_arrays(model, model_cfg, ds_loader, device)
+        ds_f1 = _result_at(ds_batches, temperature, tau, model_cfg.l_max)
+        per_ds[ds_name] = {
+            "n_rows": len(by_ds[ds_name]),
+            "macro_f1": ds_f1["macro_f1"],
+            "per_class": {
+                cls: {
+                    "f1": ds_f1["per_class"][cls]["f1"],
+                    "precision": ds_f1["per_class"][cls]["precision"],
+                    "recall": ds_f1["per_class"][cls]["recall"],
+                }
+                for cls in CLASSES
+            },
+        }
+
     result = {
         "run": str(run_dir),
         "snapshot": str(data),
@@ -127,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
             "per_class": per_class,
             "macro_f1": f1["macro_f1"],
         },
+        "per_dataset": per_ds,
     }
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if args.out:
