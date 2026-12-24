@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 
@@ -60,6 +60,22 @@ class ModelConfig:
         if "use_mhsa" not in d:
             filtered["use_mhsa"] = False
         return ModelConfig(**filtered)
+
+
+def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None) -> ModelConfig:
+    """ModelConfig with optional overrides for single-variable architecture ablations.
+
+    No overrides reproduces the V3.3.0 spec config unchanged (5 ID-CNN blocks
+    ``(1, 2, 4, 2, 1)`` + MHSA). ``no_mhsa`` disables the MHSA layer; ``dilations``
+    (comma-separated ints) replaces the ID-CNN schedule, e.g. ``1,2,4,1`` for the
+    V3.2.0 4-block backbone. Backs ``chemmind-train --no-mhsa --dilations``.
+    """
+    cfg = ModelConfig()
+    if no_mhsa:
+        cfg = replace(cfg, use_mhsa=False)
+    if dilations:
+        cfg = replace(cfg, dilations=tuple(int(x) for x in dilations.split(",") if x.strip()))
+    return cfg
 
 
 @dataclass

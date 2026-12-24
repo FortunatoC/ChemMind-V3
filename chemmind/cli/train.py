@@ -10,7 +10,7 @@ from pathlib import Path
 
 from chemmind.cli.common import bootstrap, latest_run_dir, resume_compatibility_issue
 from chemmind.checkpoint import atomic_write_json, torch_load
-from chemmind.config import ModelConfig, TrainConfig
+from chemmind.config import TrainConfig, build_model_cfg
 from chemmind.ingestion.pipeline import load_examples
 from chemmind.model.network import ChemMindNet
 from chemmind.training.data import (
@@ -66,6 +66,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="train-split oversampling, e.g. 'polymerabstracts=3' "
                              "(comma-separated); duplicates those datasets' train "
                              "rows to stabilise rare-class gradients")
+    parser.add_argument("--no-mhsa", action="store_true",
+                        help="disable the V3.3.0 MHSA layer (V3.2.0 backbone ablation)")
+    parser.add_argument("--dilations", default=None,
+                        help="comma-separated ID-CNN dilations, e.g. '1,2,4,1' for the "
+                             "V3.2.0 4-block backbone; default keeps ModelConfig's 1,2,4,2,1")
     args = parser.parse_args(argv)
 
     bootstrap(args.seed)
@@ -94,6 +99,8 @@ def main(argv: list[str] | None = None) -> int:
     if oversample:
         train_rows = oversample_rows(train_rows, oversample)
     dataset_ids = build_dataset_ids(rows)
+
+    model_cfg = build_model_cfg(args.no_mhsa, args.dilations)
 
     mode = resolve_mode(args.mode, args.run_root)
     train_cfg = TrainConfig(
@@ -130,12 +137,11 @@ def main(argv: list[str] | None = None) -> int:
             "val_ratio": args.val_ratio,
             "split_mode": "random" if args.val_ratio > 0 else "column",
             "oversample": oversample,
-            "model_cfg": ModelConfig().to_dict(),
+            "model_cfg": model_cfg.to_dict(),
         },
         run_dir / "meta.json",
     )
 
-    model_cfg = ModelConfig()
     model = ChemMindNet(model_cfg)
 
     resume_path = None
