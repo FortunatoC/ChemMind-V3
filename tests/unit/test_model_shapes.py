@@ -83,8 +83,9 @@ def test_spec_param_count_within_budget():
 
 
 def test_v33_arch_5_blocks_and_mhsa():
-    # V3.3.0 default: 5 ID-CNN blocks [1,2,4,2,1] + one lightweight MHSA layer.
-    cfg = ModelConfig()
+    # V3.3.0 architecture (5 ID-CNN blocks [1,2,4,2,1] + MHSA) stays
+    # constructible but is NOT the default (default = V3.2.0 4-block no-MHSA).
+    cfg = ModelConfig(use_mhsa=True, dilations=(1, 2, 4, 2, 1))
     assert cfg.dilations == (1, 2, 4, 2, 1)
     assert cfg.use_mhsa is True and cfg.mhsa_heads == 4
     net = ChemMindNet(cfg)
@@ -101,7 +102,7 @@ def test_v33_param_budget_backbone_vs_hash():
     hash_table = net.subword.embedding.weight.numel()
     backbone = total - hash_table
     assert hash_table == 100_000 * 128  # 12.8M hash table, NOT reduced
-    assert 3_000_000 < backbone < 6_000_000  # ~4.1M backbone (5 blocks + MHSA)
+    assert 3_000_000 < backbone < 6_000_000  # backbone (4 blocks, no MHSA)
     assert 10_000_000 < total < 25_000_000
 
 
@@ -119,11 +120,11 @@ def test_pre_v33_config_disables_mhsa():
     assert len(net.context.blocks) == 4
 
 
-def test_arch_config_roundtrip_v33():
+def test_arch_config_roundtrip():
     cfg = ModelConfig()
     d = cfg.to_dict()
-    assert d["dilations"] == [1, 2, 4, 2, 1]
-    assert d["use_mhsa"] is True and d["mhsa_heads"] == 4
+    assert d["dilations"] == [1, 2, 4, 1]
+    assert d["use_mhsa"] is False and d["mhsa_heads"] == 4
     assert ModelConfig.from_dict(d) == cfg
 
 

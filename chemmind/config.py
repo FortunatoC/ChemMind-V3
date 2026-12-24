@@ -15,7 +15,7 @@ class ModelConfig:
     d_w: int = 128  # subword hashing embedding dim
     d_c: int = 96  # byte-level CharCNN dim
     d_h: int = 256  # dilated context (ID-CNN) hidden dim
-    dilations: tuple[int, ...] = (1, 2, 4, 2, 1)  # V3.3.0: 5 ID-CNN blocks
+    dilations: tuple[int, ...] = (1, 2, 4, 1)  # V3.2.0: 4 ID-CNN blocks (proven default)
     l_max: int = 8  # max span length (L in 1..L_max); 8 recovers long IUPAC spans (ChEMU)
     len_emb_dim: int = 16  # span-length embedding dim
     num_buckets: int = 100_000  # fixed subword hash buckets (0 = padding)
@@ -26,10 +26,11 @@ class ModelConfig:
     char_dropout: float = 0.2
     context_dropout: float = 0.15
     span_dropout: float = 0.15
-    # V3.3.0 — one lightweight MHSA layer stacked on the ID-CNN context
-    # (h: B, T, D_h). Backbone (excl. the 12.8M subword hash table) ~4.1M;
-    # total ~16.9M, ~50s/epoch on an RTX 4060.
-    use_mhsa: bool = True
+    # MHSA layer (V3.3.0 experiment) — OPTIONAL, off by default. The proven
+    # default is the V3.2.0 ID-CNN backbone (4 blocks, no MHSA): MHSA Post-LN
+    # at lr=2e-3 regressed test macro_f1 (0.6588 vs 0.7195, s10 ablation).
+    # Kept available for a future retry with Pre-LN + lower lr.
+    use_mhsa: bool = False
     mhsa_heads: int = 4
     mhsa_dropout: float = 0.1
 
