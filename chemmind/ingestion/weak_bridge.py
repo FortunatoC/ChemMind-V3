@@ -1,4 +1,4 @@
-"""Weak-Bridge Promoter (V3.1 / schema s5).
+"""Weak-Bridge Promoter (V3.2 / schema s8).
 
 High-precision, fully deterministic chemical rules that lift gold
 ``CHEM_OR_MAT`` spans to ``ORGANIC`` / ``INORGANIC`` **on the TRAIN split only**.
@@ -81,6 +81,12 @@ _INORGANIC_KEYWORDS = (
     "magnesia", "chromia", "apatite", "ferrite", "garnet", "zirconate",
     "titanate", "stannate", "aluminate", "germanate", "molybdate", "chromate",
     "vanadate", "arsenate", "selenate", "tellurate", "perovskite",
+    # V3.2 / s8: -ite mineral phases + bioactive-glass / spinel keywords. The
+    # keyword rule matches SINGLE words (== or a longer word ending in the
+    # keyword), so multi-word phases live in _CURATED_INORGANIC instead.
+    "magnetite", "hematite", "maghemite", "hydroxyapatite", "fluorapatite",
+    "fluoroapatite", "calcite", "aragonite", "dolomite", "zeolite",
+    "kaolinite", "montmorillonite", "wollastonite", "bioglass", "spinel",
 )
 
 # Curated high-confidence inorganic substances (acronyms / minerals / complexes).
@@ -94,6 +100,8 @@ _CURATED_INORGANIC = frozenset(
         # common mineral phases (V3.1 qualitative-test surfaces)
         "magnetite", "hematite", "rutile", "anatase", "calcite", "gypsum",
         "quartz", "zircon",
+        # V3.2 / s8: multi-word phases (keyword rule is single-word only)
+        "tricalcium phosphate", "biphasic calcium phosphate",
     }
 )
 
@@ -106,6 +114,26 @@ _CURATED_INORGANIC = frozenset(
 _ORGANIC_SUFFIXES = (
     "ol", "ose", "one", "nitrile", "amide", "ester", "ether", "aldehyde",
     "amine", "oic",
+)
+
+# V3.2 / s8: organic-acid roots. Every listed root is an organic-acid
+# derivative; the generic "-ate" ending stays EXCLUDED because inorganic -ate
+# salts (sulfate, nitrate, carbonate, phosphate, molybdate, ...) never end in
+# any listed root, and metal salts of these acids (zinc stearate, calcium
+# acetate) hit the metal guard -> ambiguous, never ORGANIC. Suffix rule: fires
+# on ORGANIC_SOURCES (chemu/bc5cdr) only.
+_ORGANIC_ROOTS = (
+    "acetate", "lactate", "citrate", "benzoate", "salicylate", "oxalate",
+    "succinate", "tartrate", "palmitate", "stearate", "oleate", "acrylate",
+    "methacrylate", "phthalate", "butyrate", "propionate",
+)
+
+# V3.2 / s8: pharmaceutical stems (drug nomenclature) + the user-specified
+# organosilicon stems. Same gating/length guards as _ORGANIC_SUFFIXES; "-mab"
+# antibodies are deliberately NOT a stem (monoclonals stay ambiguous).
+_ORGANIC_STEMS = (
+    "rubicin", "mycin", "cillin", "statin", "prazole", "azepam", "olol",
+    "dipine", "sartan", "pril", "azole", "lactone", "silane", "siloxane",
 )
 
 # Quantity / unit tokens that end in "-ol" (or look organic) but are measurement
@@ -122,6 +150,10 @@ _CURATED_ORGANIC = frozenset(
         "cellobiose", "chitosan", "cellulose", "starch", "glycogen",
         # proteins / biopolymers (V3.1 qualitative-test surfaces)
         "collagen", "gelatin", "fibrin", "albumin", "bsa", "elastin", "genipin",
+        # V3.2 / s8: bioactives / crosslinkers / antibiotics (whole-surface)
+        "glutaraldehyde", "dopamine", "resveratrol", "quercetin",
+        "tannic acid", "ibuprofen", "dexamethasone", "vancomycin",
+        "gentamicin", "tetracycline",
     }
 )
 
@@ -156,12 +188,15 @@ def _has_organic_formula(surface: str) -> bool:
 
 
 def _has_organic_suffix(surface: str) -> bool:
-    # A word ending in an organic suffix (>=4 chars to avoid e.g. "Al" noise).
+    # A word ending in an organic suffix/root/stem (>=4 chars to avoid e.g.
+    # "Al" noise). Roots and stems share the same gating + length guards.
     for word in re.findall(r"[a-z]+", surface.lower()):
         if len(word) < 4 or word in _QUANTITY_UNITS:
             continue
-        for suf in _ORGANIC_SUFFIXES:
-            if word.endswith(suf) and len(word) > len(suf) + 1:
+        for suf in _ORGANIC_SUFFIXES + _ORGANIC_ROOTS + _ORGANIC_STEMS:
+            # Exact root/stem words count on their own ("acetate", "diazepam");
+            # longer words must clearly END in the suffix (>= 2 chars beyond).
+            if word == suf or (word.endswith(suf) and len(word) > len(suf) + 1):
                 return True
     return False
 

@@ -102,7 +102,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
 
     payload = json.dumps(
         {
-            "schema": 7,
+            "schema": 8,
             "pipe_cfg": pipe_cfg.to_dict(),
             "sources": [
                 {"dataset": s.dataset, "fmt": s.fmt, "path": s.path, "hf_repo": s.hf_repo}
@@ -114,7 +114,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
     )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:6]
     day = datetime.date.today().strftime("%Y.%m.%d")
-    return f"s7_{day}_{digest}"
+    return f"s8_{day}_{digest}"
 
 
 def _doc_split(dataset: str, text: str, pipe_cfg: PipelineConfig) -> str:
@@ -395,11 +395,18 @@ def ingest(
     label_maps: dict[str, dict[str, tuple[str, ...]]] | None = None,
     n_proc: int | None = None,
     max_docs_per_source: int | None = None,
+    release_dir: str | Path | None = None,
+    control_path: str | Path | None = None,
 ) -> IngestReport:
     """Full ingestion: parse -> tier-ordered dedup -> process -> chunk checkpoints.
 
     Local sources are parsed in a ProcessPoolExecutor; processing uses
     ``datasets.map(..., num_proc=N)``. Completed datasets are skipped on resume.
+    ``fmt="biomaterials"`` sources bypass the RawDoc/dedup path entirely: the
+    token-direct adapter (``ingestion.biomaterials``) does its own dictionary
+    selection, 70/15/15 hash split and V3.1.0 false-negative protection pass
+    (``release_dir`` -> ``<release_dir>/current/model.pt``, required for those
+    sources; ``control_path`` -> qualitative-test sentences to exclude).
     """
     import datasets as hf_datasets
 
@@ -411,8 +418,11 @@ def ingest(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Parse raw sources (CPU multiprocessing for local adapters).
+    # fmt="biomaterials" sources are handled by their own adapter below.
+    bio_sources = [s for s in sources if s.fmt == "biomaterials"]
+    other_sources = [s for s in sources if s.fmt != "biomaterials"]
     all_docs: list[RawDoc] = []
-    local_sources = [s for s in sources if s.path]
+    local_sources = [s for s in other_sources if s.path]
     if local_sources:
         if n_proc > 1 and len(local_sources) > 1:
             with ProcessPoolExecutor(max_workers=min(n_proc, len(local_sources))) as ex:
@@ -424,7 +434,7 @@ def ingest(
         else:
             for s in local_sources:
                 all_docs.extend(parse_source(s.fmt, s.path, s.dataset))
-    for s in sources:
+    for s in other_sources:
         if s.hf_repo:
             # dataset=s.dataset: tier weights and the per-dataset output dir key
             # on the spec name (e.g. "bc5cdr"), not the HF repo id.
@@ -505,12 +515,48 @@ def ingest(
         if n_written >= 0:
             n_examples += n_written
 
+    # 3b. Biomaterials: token-direct adapter (own selection + V3.1.0
+    # protection pass; no RawDoc/dedup path, no weak-bridge).
+    for s in bio_sources:
+        dataset = s.dataset
+        dataset_dir = out_dir / dataset
+        if dataset_complete(out_dir, dataset):
+            continue  # resume: dataset already checkpointed
+        if release_dir is None:
+            raise ValueError(
+                f"source {dataset!r} (fmt=biomaterials) requires release_dir: the "
+                "V3.1.0 false-negative protection pass needs the release model"
+            )
+        from chemmind.ingestion.biomaterials import (
+            build_biomaterials_rows,
+            load_control_texts,
+            load_hf_texts,
+            make_release_predictor,
+        )
+
+        repo = s.hf_repo or s.path
+        texts = load_hf_texts(repo, max_rows=max_docs_per_source)
+        predict = make_release_predictor(release_dir)
+        control_texts = load_control_texts(control_path) if control_path else []
+        bio_stats: dict[str, int] = {}
+        rows = build_biomaterials_rows(
+            texts,
+            predict,
+            pipe_cfg=pipe_cfg,
+            control_texts=control_texts,
+            stats_out=bio_stats,
+        )
+        n_written = _write_dataset_chunks(rows, dataset, dataset_dir, pipe_cfg.chunk_size)
+        if n_written >= 0:
+            n_examples += n_written
+            total_stats.update({f"bio_{k}": v for k, v in bio_stats.items()})
+
     # 4. Conflict report + snapshot metadata.
     conflicts = aggregate_conflicts(all_conflicts, pipe_cfg.top_conflicts)
     atomic_write_json(conflicts, out_dir / "conflicts.json")
     atomic_write_json(
         {
-            "schema": 7,
+            "schema": 8,
             "pipe_cfg": pipe_cfg.to_dict(),
             "n_docs_in": n_docs_in,
             "n_docs_kept": len(kept),

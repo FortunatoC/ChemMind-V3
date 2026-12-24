@@ -56,6 +56,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--num-workers", type=int, default=None)
     parser.add_argument("--save-every", type=int, default=500)
+    parser.add_argument("--early-stopping-patience", type=int, default=7,
+                        help="stop after this many epochs without val_macro_f1_swept "
+                             "improvement (tie-break: lower val_nll); <= 0 disables")
     parser.add_argument("--replay", type=Path, default=None,
                         help="experience replay history parquet")
     parser.add_argument("--replay-ratio", type=float, default=0.3)
@@ -105,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         device=args.device,
         pos_weight=pos_weight,
         class_weight=class_weight,
+        early_stopping_patience=args.early_stopping_patience,
     )
     if args.replay is not None and args.replay.exists():
         buffer = ExperienceReplayBuffer(args.replay)

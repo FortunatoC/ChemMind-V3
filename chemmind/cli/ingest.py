@@ -23,7 +23,9 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         metavar="DATASET:FMT:PATH",
         help="repeatable; FMT in {brat,bioc,conll,matscholar_json,jsonl_ner,parquet}; "
-        "or DATASET:hf:REPO_ID for Hugging Face downloads",
+        "or DATASET:hf:REPO_ID for Hugging Face downloads; or "
+        "biomaterials:biomaterials:REPO_ID for the token-direct biomaterials "
+        "adapter (V3.2; needs --release-dir for the V3.1.0 protection pass)",
     )
     parser.add_argument("--out", type=Path, default=None,
                         help="output snapshot dir (default: data/processed/s<schema>_<date>_<hash>)")
@@ -41,6 +43,14 @@ def main(argv: list[str] | None = None) -> int:
                         "unlisted raw labels are dropped")
     parser.add_argument("--max-docs", type=int, default=None,
                         help="cap docs per HF source (smoke runs)")
+    parser.add_argument("--release-dir", type=Path,
+                        default=Path("artifacts/releases"),
+                        help="released package root for the biomaterials V3.1.0 "
+                        "false-negative protection pass (<dir>/current/model.pt)")
+    parser.add_argument("--control-sentences", type=Path,
+                        default=Path("data/control_sentences.jsonl"),
+                        help="qualitative-test sentences excluded from the "
+                        "biomaterials selection (near-duplicate guard)")
     args = parser.parse_args(argv)
 
     bootstrap()
@@ -64,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
         label_maps=label_maps,
         n_proc=args.n_proc,
         max_docs_per_source=args.max_docs,
+        release_dir=args.release_dir,
+        control_path=args.control_sentences,
     )
     print(json.dumps({
         "snapshot_dir": report.snapshot_dir,

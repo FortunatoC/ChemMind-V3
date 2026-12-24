@@ -3,7 +3,11 @@
 - bfloat16 autocast wraps forward + loss only (ADR-6); ``backward()`` outside.
 - AdamW(fused=True) on CUDA, OneCycleLR per batch.
 - ``last_resume.pt`` at epoch end and every ``save_every_steps`` (atomic);
-  ``best_val.pt`` on validation macro-F1 improvement.
+- ``best_val.pt`` on validation improvement: primary = per-class swept
+- macro-F1 (each class decoded at its own best threshold), tie-break = lower
+- val NLL (V3.2; replaces ``macro_f1 @ tau=0.5``).
+- Early stopping: stop after ``early_stopping_patience`` epochs without
+- improvement (``val_macro_f1_swept`` / ``val_nll``).
 - Resume restores model/optimizer/scheduler/epoch/step/best/RNG (CPU+CUDA).
 """
 
@@ -26,6 +30,12 @@ from chemmind.training.data import ExampleStore, make_dataloader
 from chemmind.training.losses import masked_focal_loss, mention_bce_loss
 
 CKPT_FORMAT = "chemmind-ckpt-v1"
+
+# Per-class validation threshold sweep (V3.2). In threshold-decode mode the
+# class-c F1 depends only on tau_c, so one uniform decode per grid value gives
+# the whole per-class grid (5 decodes instead of a 5^4 combination search).
+SWEEP_THRESHOLDS: tuple[float, ...] = (0.2, 0.35, 0.5, 0.65, 0.8)
+_IMPROVE_EPS = 1e-12
 
 
 class Trainer:
@@ -76,6 +86,8 @@ class Trainer:
         self.epoch = 0
         self.step = 0
         self.best_metric = float("-inf")
+        self.best_swept = float("-inf")  # V3.2 selection criterion
+        self.best_nll = float("inf")     # tie-break for equal swept F1
         self.last_metrics: dict = {}
         if resume_path is not None:
             self._load_resume(resume_path)
@@ -90,6 +102,8 @@ class Trainer:
             "epoch": self.epoch,
             "step": self.step,
             "best_metric": self.best_metric,
+            "best_swept": self.best_swept,
+            "best_nll": self.best_nll,
             "rng": capture_rng_state(),
         }
         if include_optimizer:
@@ -113,6 +127,8 @@ class Trainer:
         record = {
             "epoch": metrics["epoch"],
             "macro_f1": round(metrics["macro_f1"], 6),
+            "macro_f1_swept": round(metrics["macro_f1_swept"], 6),
+            "swept_thresholds": metrics.get("swept_thresholds"),
             "nll": round(metrics["nll"], 6),
             "avg_train_loss": round(metrics["avg_train_loss"], 6),
             "epoch_seconds": metrics["epoch_seconds"],
@@ -130,6 +146,10 @@ class Trainer:
         self.epoch = int(ckpt.get("epoch", 0))
         self.step = int(ckpt.get("step", 0))
         self.best_metric = float(ckpt.get("best_metric", float("-inf")))
+        # Pre-V3.2 checkpoints carry no swept/NLL bests: start unbounded so the
+        # first validation of the resumed run re-establishes best_val.pt.
+        self.best_swept = float(ckpt.get("best_swept", float("-inf")))
+        self.best_nll = float(ckpt.get("best_nll", float("inf")))
         rng = ckpt.get("rng")
         if rng:
             restore_rng_state(rng)
@@ -211,6 +231,14 @@ class Trainer:
         predictions: list[frozenset] = []
         golds: list[frozenset] = []
         class_masks: list = []  # (C,) per example, aligned with predictions
+        # V3.2 sweep: predictions at each uniform grid threshold (class-c F1 at
+        # tau_c only depends on tau_c in threshold mode, so uniform decodes give
+        # the complete per-class grid).
+        sweep_preds: dict[float, list[frozenset]] = {t: [] for t in SWEEP_THRESHOLDS}
+        sweep_taus = {
+            t: np.full(self.model_cfg.num_classes, t, dtype=np.float32)
+            for t in SWEEP_THRESHOLDS
+        }
         nll_weighted = 0.0
         nll_count = 0
         autocast_on = self.device == "cuda"
@@ -233,6 +261,19 @@ class Trainer:
                     mode="threshold",
                     thresholds=tau,
                 )
+                for t in SWEEP_THRESHOLDS:
+                    sweep_ents = decode(
+                        probs,
+                        span_mask_np,
+                        seq_len_np,
+                        self.model_cfg.l_max,
+                        mode="threshold",
+                        thresholds=sweep_taus[t],
+                    )
+                    for ents in sweep_ents:
+                        sweep_preds[t].append(
+                            frozenset((e.start, e.end, e.label) for e in ents)
+                        )
                 class_mask_np = batch["class_mask"].cpu().numpy()
                 for b_idx, ents in enumerate(entities):
                     predictions.append(
@@ -249,6 +290,32 @@ class Trainer:
                     nll_count += n
         metrics = span_f1(predictions, golds, class_masks)
         metrics["nll"] = nll_weighted / max(1, nll_count)
+        # Per-class best threshold: max class F1 over the grid; ties resolve to
+        # the threshold closest to 0.5, then the lowest one (deterministic).
+        from chemmind.taxonomy import CLASSES
+
+        per_class_by_t = {
+            t: span_f1(sweep_preds[t], golds, class_masks)["per_class"]
+            for t in SWEEP_THRESHOLDS
+        }
+        swept_thresholds: dict[str, float] = {}
+        swept_per_class: dict[str, float] = {}
+        swept_f1s: list[float] = []
+        for cls in CLASSES:
+            best_key: tuple | None = None
+            best_t = SWEEP_THRESHOLDS[0]
+            best_f1 = 0.0
+            for t in SWEEP_THRESHOLDS:
+                f1 = per_class_by_t[t][cls]["f1"]
+                key = (-f1, abs(t - 0.5), t)
+                if best_key is None or key < best_key:
+                    best_key, best_t, best_f1 = key, t, f1
+            swept_thresholds[cls] = best_t
+            swept_per_class[cls] = best_f1
+            swept_f1s.append(best_f1)
+        metrics["macro_f1_swept"] = float(np.mean(swept_f1s)) if swept_f1s else 0.0
+        metrics["swept_thresholds"] = swept_thresholds
+        metrics["swept_per_class"] = swept_per_class
         return metrics
 
     # -- entry ---------------------------------------------------------------
@@ -265,6 +332,9 @@ class Trainer:
             self.scheduler = torch.optim.lr_scheduler.OneCycleLR(
                 self.optimizer, max_lr=self.train_cfg.lr, total_steps=total_steps
             )
+        patience = self.train_cfg.early_stopping_patience
+        no_improve = 0
+        early_stopped = False
         for epoch in range(self.epoch, self.train_cfg.epochs):
             self.epoch = epoch
             t0 = time.time()
@@ -275,16 +345,36 @@ class Trainer:
             metrics["epoch_seconds"] = round(time.time() - t0, 2)
             self.last_metrics = metrics
             self._log_metrics(metrics)
-            if metrics["macro_f1"] > self.best_metric:
-                self.best_metric = metrics["macro_f1"]
+            # best_val selection (V3.2): primary = per-class swept macro-F1,
+            # tie-break = lower val NLL (replaces macro_f1 @ tau=0.5).
+            swept = float(metrics["macro_f1_swept"])
+            nll = float(metrics["nll"])
+            improved = swept > self.best_swept + _IMPROVE_EPS or (
+                abs(swept - self.best_swept) <= _IMPROVE_EPS
+                and nll < self.best_nll - _IMPROVE_EPS
+            )
+            if improved:
+                self.best_swept = swept
+                self.best_nll = nll
+                self.best_metric = swept
+                no_improve = 0
                 self._save_best(metrics)
+            else:
+                no_improve += 1
             # Checkpoint AFTER the epoch: ``epoch`` stores completed epochs, so
             # resume continues from the next one. Mid-epoch saves keep the
             # previous value (the in-progress epoch restarts from its beginning).
             self.epoch = epoch + 1
             self._save_resume()
+            if patience > 0 and no_improve >= patience:
+                early_stopped = True
+                break
         return {
             "best_metric": self.best_metric,
+            "best_swept": self.best_swept,
+            "best_nll": self.best_nll,
+            "early_stopped": early_stopped,
+            "epochs_without_improvement": no_improve,
             "best_val.pt": str(self.run_dir / "best_val.pt"),
             "last_resume.pt": str(self.run_dir / "last_resume.pt"),
             "final": self.last_metrics,

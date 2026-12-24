@@ -245,3 +245,98 @@ def test_count_span_classes_per_split():
     assert counts["val"]["CHEM_OR_MAT"] == 1
     assert "ORGANIC" not in counts["val"]
     assert counts.get("test", {}) == {}
+
+
+# --- V3.2 / s8 expansion: -ite minerals, organic-acid roots, pharma stems ----
+
+
+@pytest.mark.parametrize(
+    "surface",
+    ["maghemite", "aragonite", "dolomite", "zeolite", "kaolinite",
+     "montmorillonite", "wollastonite", "bioglass", "spinel", "fluorapatite",
+     "fluoroapatite", "tricalcium phosphate", "biphasic calcium phosphate"],
+)
+def test_classify_s8_inorganic_minerals(surface):
+    # -ite mineral phases + multi-word ceramic phases: INORGANIC everywhere
+    # (multi-word phases ride the curated set; the keyword rule is single-word).
+    assert classify_span(surface, "matscholar") == "inorganic"
+    assert classify_span(surface, "bc5cdr") == "inorganic"
+    assert classify_span(surface, "chemu") == "inorganic"
+
+
+@pytest.mark.parametrize(
+    "surface",
+    ["ethyl acetate", "methyl salicylate", "dimethyl phthalate",
+     "ethyl butyrate", "methyl methacrylate", "ethyl oxalate",
+     "methyl palmitate", "ethyl propionate"],
+)
+def test_classify_s8_organic_acid_roots(surface):
+    # Organic-acid roots (exact word or longer ending) -> ORGANIC on the
+    # organic sources only; the generic "-ate" ending stays excluded.
+    assert classify_span(surface, "chemu") == "organic"
+    assert classify_span(surface, "bc5cdr") == "organic"
+
+
+@pytest.mark.parametrize(
+    "surface",
+    ["epirubicin", "erythromycin", "amoxicillin", "atorvastatin",
+     "omeprazole", "diazepam", "propranolol", "amlodipine", "losartan",
+     "captopril", "thiazole", "gluconolactone", "trimethoxysilane",
+     "polydimethylsiloxane"],
+)
+def test_classify_s8_pharma_stems(surface):
+    assert classify_span(surface, "bc5cdr") == "organic"
+    assert classify_span(surface, "chemu") == "organic"
+
+
+def test_roots_and_stems_do_not_fire_outside_organic_sources():
+    # Suffix/root/stem evidence is gated to chemu/bc5cdr; elsewhere these
+    # surfaces keep their prior verdict (no metal -> ambiguous, never organic).
+    assert classify_span("ethyl acetate", "matscholar") == "ambiguous"
+    assert classify_span("amoxicillin", "matscholar") == "ambiguous"
+
+
+@pytest.mark.parametrize(
+    "surface",
+    ["glutaraldehyde", "resveratrol", "quercetin", "tannic acid",
+     "ibuprofen", "dexamethasone", "vancomycin", "gentamicin",
+     "tetracycline", "dopamine"],
+)
+def test_classify_s8_curated_bioactives(surface):
+    # Curated bioactives are dataset-independent (whole-surface match).
+    assert classify_span(surface, "matscholar") == "organic"
+    assert classify_span(surface, "bc5cdr") == "organic"
+
+
+@pytest.mark.parametrize(
+    "surface",
+    ["zinc stearate", "magnesium stearate", "calcium acetate",
+     "calcium lactate", "sodium benzoate"],
+)
+def test_metal_salts_of_organic_acids_stay_safe(surface):
+    # Metal guard wins: metal carboxylates are never promoted to ORGANIC
+    # (ambiguous on organic sources, inorganic-only evidence elsewhere).
+    assert classify_span(surface, "bc5cdr") == "ambiguous"
+    assert classify_span(surface, "chemu") != "organic"
+
+
+@pytest.mark.parametrize(
+    "surface",
+    ["copper sulfate", "sodium nitrate", "calcium carbonate",
+     "potassium chloride", "molybdate"],
+)
+def test_inorganic_ate_salts_untouched(surface):
+    # The generic "-ate" exclusion holds: inorganic -ate salts stay INORGANIC.
+    assert classify_span(surface, "bc5cdr") == "inorganic"
+    assert classify_span(surface, "matscholar") == "inorganic"
+
+
+def test_mab_antibodies_never_promoted():
+    # "-mab" is deliberately NOT a stem: monoclonals stay ambiguous.
+    assert classify_span("rituximab", "bc5cdr") == "ambiguous"
+    assert classify_span("infliximab", "chemu") != "organic"
+
+
+def test_platin_guard_preserved_with_new_rules():
+    assert classify_span("cisplatin", "bc5cdr") == "inorganic"
+    assert classify_span("satraplatin", "chemu") != "organic"

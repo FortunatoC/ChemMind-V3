@@ -183,8 +183,24 @@ def collate_fn(
             zip(row["span_starts"], row["span_ends"], row["span_labels"])
         ):
             ts, te = int(ts), int(te)
+            ign = (
+                span_ignored[j]
+                if span_ignored is not None and j < len(span_ignored)
+                else []
+            )
             if not labels:
-                continue  # explicit hard negative: zero targets, never a mention
+                # Explicit hard negative: zero targets, never a mention. Its
+                # span_ignored STILL applies (V3.2): biomaterials rows carry
+                # V3.1.0-predicted non-dictionary spans with ALL classes ignored
+                # -> zero gradient, no false-negative supervision on them.
+                length = te - ts
+                if 0 < length <= l_max:
+                    idx = ts * l_max + (length - 1)
+                    for ign_cls in ign:
+                        ci = CLASS_TO_INDEX.get(ign_cls)
+                        if ci is not None:
+                            span_class_ignore[i, idx, ci] = True
+                continue
             length = te - ts
             if length > l_max:
                 # Unrepresentable long span (e.g. ChEMU IUPAC macrocycle): do not
@@ -197,11 +213,10 @@ def collate_fn(
             idx = ts * l_max + (length - 1)
             for label in labels:
                 span_targets[i, idx, CLASS_TO_INDEX[label]] = 1.0
-            if span_ignored is not None and j < len(span_ignored):
-                for ign in span_ignored[j]:
-                    ci = CLASS_TO_INDEX.get(ign)
-                    if ci is not None:
-                        span_class_ignore[i, idx, ci] = True
+            for ign_cls in ign:
+                ci = CLASS_TO_INDEX.get(ign_cls)
+                if ci is not None:
+                    span_class_ignore[i, idx, ci] = True
 
         for t_idx in range(n):
             for l_idx in range(l_max):

@@ -22,6 +22,9 @@ SOURCE_TIER_WEIGHTS: dict[str, float] = {
     "sofc-exp": 0.6,
     "chemu": 0.5,
     "bc5cdr": 0.4,
+    # V3.2 biomaterials mini-corpus: curated-dictionary supervision on clean
+    # sentences, no weak-bridge noise -> mid tier (spec: source_tier_weight 0.5).
+    "biomaterials": 0.5,
 }
 DEFAULT_TIER_WEIGHT: float = 0.2  # unknown sources (DBs / gazetteers)
 
@@ -35,6 +38,11 @@ DATASET_MASKS: dict[str, tuple[int, int, int, int]] = {
     "bc5cdr": (0, 0, 0, 1),            # chemicals only -> CHEM_OR_MAT
     "sofc-exp": (0, 0, 0, 1),          # SOFC materials -> CHEM_OR_MAT (weak-bridge
                                        # promoter may lift ORGANIC/INORGANIC on train)
+    # biomaterials rows mix biopolymer / bioceramic / bioactive spans, so all
+    # four classes are supervised per row; per-span labels + span_ignored decide
+    # the direction (biopolymer spans ignore ORGANIC to stay consistent with the
+    # weak-bridge curation of collagen/gelatin/chitosan/cellulose).
+    "biomaterials": (1, 1, 1, 1),
 }
 DEFAULT_DATASET_MASK: tuple[int, int, int, int] = (1, 1, 1, 1)
 

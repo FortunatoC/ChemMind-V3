@@ -144,3 +144,43 @@ def test_collate_span_class_ignore_defaults_zero():
     batch = collate_fn(rows, l_max=L, max_bytes=8, dataset_ids={},
                        num_dataset_biases=4)
     assert not bool(batch["span_class_ignore"].any())
+
+
+def test_collate_hard_negative_span_ignored_zero_gradient():
+    # V3.2: empty-label spans (hard negatives) can carry span_ignored — e.g.
+    # biomaterials rows protect V3.1.0-predicted non-dictionary spans. Their
+    # (span, class) cells get zero gradient; targets stay zero; no mention.
+    row = _row(["a", "b", "c"], [(0, 2, []), (2, 3, ["ORGANIC"])])
+    row["span_ignored"] = [["ORGANIC", "INORGANIC", "POLYMER", "CHEM_OR_MAT"], []]
+    batch = collate_fn([row], l_max=L, max_bytes=8, dataset_ids={},
+                       num_dataset_biases=4)
+    sci = batch["span_class_ignore"]
+    st = batch["span_targets"]
+    idx = 0 * L + 1  # span (0,2): start*l_max + (length-1)
+    assert bool(sci[0, idx].all())           # all four classes ignored
+    assert st[0, idx].sum().item() == 0.0   # still zero targets
+    assert batch["mention_targets"][0].tolist() == [0.0, 0.0, 1.0]
+    # the labelled span keeps its positive and is untouched by the ignore
+    assert st[0, 2 * L + 0, 0] == 1.0
+    assert not bool(sci[0, 2 * L + 0].any())
+
+
+def test_collate_hard_negative_without_ignore_unchanged():
+    # Regression: pre-V3.2 hard negatives (empty ignore list) keep zero
+    # span_class_ignore — behaviour identical to before the change.
+    row = _row(["a", "b", "c"], [(0, 2, [])])
+    row["span_ignored"] = [[]]
+    batch = collate_fn([row], l_max=L, max_bytes=8, dataset_ids={},
+                       num_dataset_biases=4)
+    assert not bool(batch["span_class_ignore"].any())
+    assert batch["span_targets"].sum().item() == 0.0
+
+
+def test_collate_ignored_hard_negative_longer_than_lmax_skipped():
+    # Degenerate guard: an ignored span longer than l_max has no span cell ->
+    # nothing is written, no crash.
+    row = _row(["a", "b", "c", "d"], [(0, 4, [])])  # length 4 > L=3
+    row["span_ignored"] = [["ORGANIC"]]
+    batch = collate_fn([row], l_max=L, max_bytes=8, dataset_ids={},
+                       num_dataset_biases=4)
+    assert not bool(batch["span_class_ignore"].any())

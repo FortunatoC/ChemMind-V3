@@ -67,6 +67,8 @@ class TrainConfig:
     class_weight: tuple[float, float, float, float] | None = None  # per-class weight on BOTH loss terms (class rebalancing)
     num_workers: int | None = None  # None -> min(8, cpu_count // 2)
     device: str = "auto"  # auto | cuda | cpu
+    early_stopping_patience: int = 7  # stop after this many epochs without val_macro_f1_swept
+    # improvement (tie-break: lower val_nll); <= 0 disables early stopping
 
     def resolved_num_workers(self) -> int:
         if self.num_workers is not None:
@@ -130,11 +132,11 @@ class PipelineConfig:
     chunk_size: int = 5000  # docs per ingestion chunk checkpoint
     val_fraction: float = 0.10  # default validation quota (doc-level hash split)
     val_fraction_overrides: dict[str, float] = field(
-        default_factory=lambda: {"polymerabstracts": 0.15}
+        default_factory=lambda: {"polymerabstracts": 0.15, "biomaterials": 0.15}
     )
     test_fraction: float = 0.10  # held-out test quota (doc-level hash split)
     test_fraction_overrides: dict[str, float] = field(
-        default_factory=lambda: {"polymerabstracts": 0.15}
+        default_factory=lambda: {"polymerabstracts": 0.15, "biomaterials": 0.15}
     )
 
     def to_dict(self) -> dict[str, Any]:
