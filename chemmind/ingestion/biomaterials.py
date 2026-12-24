@@ -57,7 +57,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from chemmind.config import PipelineConfig
-from chemmind.ingestion.pipeline import _char_span_to_token_span, _doc_split
+from chemmind.ingestion.pipeline import _char_span_to_token_span, _doc_split, _token_text_offsets
 from chemmind.ingestion.weak_bridge import _QUANTITY_UNITS
 from chemmind.taxonomy import dataset_mask, tier_weight
 from chemmind.text import (
@@ -332,6 +332,33 @@ def _build_row(
         span_ignored.append(sorted(ignored))
         span_surfaces.append(sent_text[tokens[ts].start : tokens[te - 1].end])
 
+    # V3.3 / s10 (sub-span fix): for a multi-token dictionary match (e.g.
+    # "sodium alginate"), a contained L=1 token that is ITSELF a dictionary
+    # term (e.g. "alginate") would otherwise be a non-gold candidate span and
+    # receive NEGATIVE gradient for the parent's positive classes
+    # (POLYMER=0 / CHEM_OR_MAT=0) — contradicting the standalone "alginate"
+    # positives (the s9 model learned "alginate alone is not an entity"). Emit
+    # it as an explicit hard-negative span carrying the parent's POSITIVE
+    # labels in span_ignored -> collate zeroes those classes' gradient.
+    # ORGANIC/INORGANIC negatives stay (a polymer is neither); the parent's
+    # ignored set is not propagated (the user asked for POLYMER/CHEM_OR_MAT).
+    # Single-token matches are skipped (te - ts == 1).
+    sub_seen: set[tuple[int, int]] = set()
+    for ts, te, surf in matches:
+        if te - ts <= 1:
+            continue
+        parent_labels, _ = _span_classes(surf)
+        for i in range(ts, te):
+            bare = tokens[i].text.lower().strip("-")
+            if bare not in BIOMATERIALS_TERMS or (i, i + 1) in sub_seen:
+                continue
+            sub_seen.add((i, i + 1))
+            span_starts.append(i)
+            span_ends.append(i + 1)
+            span_labels.append([])  # hard negative ...
+            span_ignored.append(sorted(parent_labels))  # ... parent positives ignored
+            span_surfaces.append(sent_text[tokens[i].start : tokens[i].end])
+
     # --- V3.1.0 false-negative protection ---
     dict_surfaces = {_norm_surface(s) for s in span_surfaces}
     protected: dict[tuple[int, int], str] = {}
@@ -366,14 +393,15 @@ def _build_row(
         min_subword=pipe_cfg.min_subword,
         max_subword=pipe_cfg.max_subword,
     )
+    token_starts, token_ends = _token_text_offsets(tokens)
     return {
         "id": f"{dataset}:{doc_id}:{sent_i}:0",
         "dataset": dataset,
         "text": " ".join(t.text for t in tokens),
         "char_offset": char_offset,
         "tokens": [t.text for t in tokens],
-        "token_starts": [t.start for t in tokens],
-        "token_ends": [t.end for t in tokens],
+        "token_starts": token_starts,
+        "token_ends": token_ends,
         "buckets": buckets,
         "byte_ids": byte_ids,
         "span_starts": [span_starts[j] for j in order],

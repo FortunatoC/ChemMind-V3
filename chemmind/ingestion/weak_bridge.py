@@ -154,6 +154,23 @@ _CURATED_ORGANIC = frozenset(
         "glutaraldehyde", "dopamine", "resveratrol", "quercetin",
         "tannic acid", "ibuprofen", "dexamethasone", "vancomycin",
         "gentamicin", "tetracycline",
+        # V3.3 / s10: bc5cdr drug recovery from the ambiguous pool. User-curated,
+        # high-frequency pure-organic NON-organometallic drugs. Deliberately
+        # EXCLUDED (stay ambiguous): inorganics (NO, oxygen), drug CLASSES
+        # (NMDA, antidepressant, oral contraceptives), risky acronyms (DOX, SRL,
+        # TAM, VPA, 5-FU ...), and modified surfaces (cocaine-induced).
+        # User-specified top bc5cdr ambiguous drugs:
+        "cocaine", "nicotine", "creatinine", "morphine", "lidocaine",
+        "tacrolimus", "fk506", "caffeine", "carbamazepine", "cimetidine",
+        "clozapine", "glutamate",
+        # Additional high-frequency (>= 10 train spans) bc5cdr organic drugs:
+        "sirolimus", "clonidine", "bupivacaine", "acetaminophen",
+        "cyclosporine", "sevoflurane", "warfarin", "aspirin", "atropine",
+        "nitroglycerin", "rizatriptan", "acetylcholine", "fentanyl",
+        "5-fluorouracil", "epinephrine", "noradrenaline", "papaverine",
+        "verapamil", "l-dopa", "amantadine", "amphotericin b",
+        "bromocriptine", "ecstasy", "ephedrine", "phenylephrine",
+        "serotonin", "theophylline",
     }
 )
 

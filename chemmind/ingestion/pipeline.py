@@ -38,11 +38,12 @@ from chemmind.text import (
     tokenize,
 )
 
-# Processed-snapshot schema generation. s9: biomaterials per-term balanced
-# sampling + rare-class calibration guard (V3.2.1). The schema rides inside
-# the snapshot_name digest payload, so bumping it also invalidates cached
+# Processed-snapshot schema generation. s10: V3.3.0 data interventions —
+# weak-bridge re-bridge (expanded curated ORGANIC), biomaterials sub-span
+# ignored fix, token_starts/ends offset fix. The schema rides inside the
+# snapshot_name digest payload, so bumping it also invalidates cached
 # snapshot names; resume-safety compares it across snapshots (cli/common.py).
-SNAPSHOT_SCHEMA = 9
+SNAPSHOT_SCHEMA = 10
 
 EXAMPLE_SCHEMA = pa.schema(
     [
@@ -235,6 +236,29 @@ def _char_span_to_token_span(
     return first, last + 1
 
 
+def _token_text_offsets(tokens: Sequence) -> tuple[list[int], list[int]]:
+    """Char offsets of each token within the stored ``text`` field
+    (``" ".join(t.text for t in tokens)``).
+
+    Replaces the previous ``t.start - sent.char_offset``, which double-subtracted
+    the sentence offset (``t.start`` is already sentence-local because
+    ``tokenize`` runs on ``sent.text``) and produced negative ``token_starts``
+    (e.g. 4238/4890 polymerabstracts rows). Offsets into the stored normalized
+    text are always >= 0 and consistent with ``text``. Training/metrics are
+    unaffected (they use token indices, buckets and byte_ids); only surface
+    reconstruction from the stored text relies on these fields.
+    """
+    starts: list[int] = []
+    ends: list[int] = []
+    pos = 0
+    for t in tokens:
+        starts.append(pos)
+        pos += len(t.text)
+        ends.append(pos)
+        pos += 1  # single-space separator in the stored join
+    return starts, ends
+
+
 def _process_doc(
     job: dict,
     label_map: dict[str, tuple[str, ...]],
@@ -312,6 +336,7 @@ def _process_doc(
                 min_subword=pipe_cfg.min_subword,
                 max_subword=pipe_cfg.max_subword,
             )
+            token_starts, token_ends = _token_text_offsets(chunk_tokens)
             rows.append(
                 {
                     "id": f"{dataset}:{doc_id}:{sent_i}:{chunk_i}",
@@ -319,8 +344,8 @@ def _process_doc(
                     "text": " ".join(t.text for t in chunk_tokens),
                     "char_offset": chunk_tokens[0].start + sent.char_offset,
                     "tokens": [t.text for t in chunk_tokens],
-                    "token_starts": [t.start - sent.char_offset for t in chunk_tokens],
-                    "token_ends": [t.end - sent.char_offset for t in chunk_tokens],
+                    "token_starts": token_starts,
+                    "token_ends": token_ends,
                     "buckets": buckets,
                     "byte_ids": byte_ids,
                     "span_starts": span_starts,

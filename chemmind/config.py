@@ -15,7 +15,7 @@ class ModelConfig:
     d_w: int = 128  # subword hashing embedding dim
     d_c: int = 96  # byte-level CharCNN dim
     d_h: int = 256  # dilated context (ID-CNN) hidden dim
-    dilations: tuple[int, ...] = (1, 2, 4, 1)
+    dilations: tuple[int, ...] = (1, 2, 4, 2, 1)  # V3.3.0: 5 ID-CNN blocks
     l_max: int = 8  # max span length (L in 1..L_max); 8 recovers long IUPAC spans (ChEMU)
     len_emb_dim: int = 16  # span-length embedding dim
     num_buckets: int = 100_000  # fixed subword hash buckets (0 = padding)
@@ -26,6 +26,12 @@ class ModelConfig:
     char_dropout: float = 0.2
     context_dropout: float = 0.15
     span_dropout: float = 0.15
+    # V3.3.0 — one lightweight MHSA layer stacked on the ID-CNN context
+    # (h: B, T, D_h). Backbone (excl. the 12.8M subword hash table) ~4.1M;
+    # total ~16.9M, ~50s/epoch on an RTX 4060.
+    use_mhsa: bool = True
+    mhsa_heads: int = 4
+    mhsa_dropout: float = 0.1
 
     @property
     def d_in(self) -> int:
@@ -46,7 +52,14 @@ class ModelConfig:
         if "dilations" in d:
             d["dilations"] = tuple(d["dilations"])
         known = {f for f in ModelConfig.__dataclass_fields__}  # type: ignore[attr-defined]
-        return ModelConfig(**{k: v for k, v in d.items() if k in known})
+        filtered = {k: v for k, v in d.items() if k in known}
+        # Backward compat: pre-V3.3.0 checkpoints/manifests carry no `use_mhsa`
+        # key -> they predate the MHSA layer, so disable it. This keeps strict
+        # state_dict loading of V3.2.0 release weights working (the biomaterials
+        # protection pass loads artifacts/releases/current with this code).
+        if "use_mhsa" not in d:
+            filtered["use_mhsa"] = False
+        return ModelConfig(**filtered)
 
 
 @dataclass

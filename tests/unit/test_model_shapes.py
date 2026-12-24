@@ -80,3 +80,57 @@ def test_spec_param_count_within_budget():
     # Explicit spec dims win over the stale "~1.5-4M" estimate (ADR-4).
     n = count_parameters(ChemMindNet())
     assert 10_000_000 < n < 25_000_000
+
+
+def test_v33_arch_5_blocks_and_mhsa():
+    # V3.3.0 default: 5 ID-CNN blocks [1,2,4,2,1] + one lightweight MHSA layer.
+    cfg = ModelConfig()
+    assert cfg.dilations == (1, 2, 4, 2, 1)
+    assert cfg.use_mhsa is True and cfg.mhsa_heads == 4
+    net = ChemMindNet(cfg)
+    assert len(net.context.blocks) == 5
+    assert net.mhsa is not None
+
+
+def test_v33_param_budget_backbone_vs_hash():
+    # User budget: "~4.7M backbone + 12.8M hash table". The backbone excludes
+    # the subword hash embedding (num_buckets * d_w = 100k * 128 = 12.8M), kept
+    # whole to avoid chemical subword collisions.
+    net = ChemMindNet()
+    total = count_parameters(net)
+    hash_table = net.subword.embedding.weight.numel()
+    backbone = total - hash_table
+    assert hash_table == 100_000 * 128  # 12.8M hash table, NOT reduced
+    assert 3_000_000 < backbone < 6_000_000  # ~4.1M backbone (5 blocks + MHSA)
+    assert 10_000_000 < total < 25_000_000
+
+
+def test_pre_v33_config_disables_mhsa():
+    # A pre-V3.3.0 config dict (no `use_mhsa` key) must disable MHSA and use
+    # its own 4 dilations, so V3.2.0 release weights load under strict
+    # state_dict (the biomaterials protection pass depends on this).
+    old = {"d_w": 128, "d_c": 96, "d_h": 256, "dilations": [1, 2, 4, 1],
+           "l_max": 8, "len_emb_dim": 16, "num_buckets": 100_000}
+    cfg = ModelConfig.from_dict(old)
+    assert cfg.use_mhsa is False
+    assert cfg.dilations == (1, 2, 4, 1)
+    net = ChemMindNet(cfg)
+    assert net.mhsa is None
+    assert len(net.context.blocks) == 4
+
+
+def test_arch_config_roundtrip_v33():
+    cfg = ModelConfig()
+    d = cfg.to_dict()
+    assert d["dilations"] == [1, 2, 4, 2, 1]
+    assert d["use_mhsa"] is True and d["mhsa_heads"] == 4
+    assert ModelConfig.from_dict(d) == cfg
+
+
+def test_char_cnn_out_proj_forces_dc():
+    # d_c=24 (3*8): Identity, output exactly d_c. d_c=128 (not divisible by 3):
+    # 3*(128//3)=126 -> out_proj Linear(126,128) forces exactly d_c.
+    from chemmind.model.char_cnn import ByteCharCNN
+    x = torch.randint(1, 257, (2, 5, 24))
+    assert ByteCharCNN(d_c=24)(x).shape == (2, 5, 24)
+    assert ByteCharCNN(d_c=128)(x).shape == (2, 5, 128)

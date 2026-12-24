@@ -47,6 +47,18 @@ TAU_GRID_ORGANIC = (0.35, 0.45, 0.55, 0.65, 0.80)
 CALIB_ORGANIC = "ORGANIC"
 
 
+def _org_ignored_spans(row):
+    """(start, end) token spans whose ORGANIC label is ignored for this example
+    (e.g. polymerabstracts MONOMER spans, stamped ORGANIC-ignored at ingest).
+    Drives the check-1b lenient metric."""
+    ign = row.get("span_ignored") or []
+    out = set()
+    for j, (ts, te) in enumerate(zip(row["span_starts"], row["span_ends"])):
+        if j < len(ign) and "ORGANIC" in ign[j]:
+            out.add((int(ts), int(te)))
+    return out
+
+
 def _collect_tagged(model, model_cfg, loader, device, rows):
     """Forward ``loader`` once; keep per-example logits/golds/masks plus the
     source dataset tag (shuffle=False preserves row order)."""
@@ -69,6 +81,7 @@ def _collect_tagged(model, model_cfg, loader, device, rows):
                     "golds": moved["gold_triples"],
                     "class_mask": moved["class_mask"].cpu().numpy(),
                     "datasets": [rows[idx + j]["dataset"] for j in range(n)],
+                    "org_ignored": [_org_ignored_spans(rows[idx + j]) for j in range(n)],
                 }
             )
             idx += n
@@ -202,6 +215,47 @@ def main(argv: list[str] | None = None) -> int:
             pc = res["per_class"][c]
             print(f"    {c:12s} F1={pc['f1']:.4f} P={pc['precision']:.4f} "
                   f"R={pc['recall']:.4f} tp={pc['tp']} fp={pc['fp']} fn={pc['fn']}")
+
+    # ---- check 1b: polymerabstracts ORGANIC dual metric (MONOMER-lenient) ----
+    # polymerabstracts stamps MONOMER spans ORGANIC-ignored at ingest, so a
+    # predicted ORGANIC on a MONOMER span is a strict-mode FP but should not be
+    # penalized (the annotation deliberately withheld ORGANIC). Report both.
+    org_i = CLASS_TO_INDEX[CALIB_ORGANIC]
+    org_ignored_flat = [oi for item in test_items for oi in item["org_ignored"]]
+    assert len(org_ignored_flat) == len(tagged_test)
+    strict = {"tp": 0, "fp": 0, "fn": 0}
+    lenient = {"tp": 0, "fp": 0, "fn": 0}
+    for rec, org_ign in zip(tagged_test, org_ignored_flat):
+        if rec[0] != "polymerabstracts" or float(rec[3][org_i]) != 1.0:
+            continue
+        gold_o = {(s, e) for (s, e, lbl) in rec[2] if lbl == CALIB_ORGANIC}
+        pred_strict = {(s, e) for (s, e, lbl) in rec[1] if lbl == CALIB_ORGANIC}
+        pred_lenient = {se for se in pred_strict if se not in org_ign}
+        strict["tp"] += len(pred_strict & gold_o)
+        strict["fp"] += len(pred_strict - gold_o)
+        strict["fn"] += len(gold_o - pred_strict)
+        lenient["tp"] += len(pred_lenient & gold_o)
+        lenient["fp"] += len(pred_lenient - gold_o)
+        lenient["fn"] += len(gold_o - pred_lenient)
+
+    def _prf1b(d):
+        p = d["tp"] / (d["tp"] + d["fp"]) if (d["tp"] + d["fp"]) else 0.0
+        r = d["tp"] / (d["tp"] + d["fn"]) if (d["tp"] + d["fn"]) else 0.0
+        f = 2 * p * r / (p + r) if (p + r) else 0.0
+        return {"precision": p, "recall": r, "f1": f, **d}
+
+    report["check1b"] = {
+        "polymerabstracts_organic_strict": _prf1b(strict),
+        "polymerabstracts_organic_lenient": _prf1b(lenient),
+    }
+    ss, ls = _prf1b(strict), _prf1b(lenient)
+    print("\n== CHECK 1b: polymerabstracts ORGANIC dual metric ==")
+    print(f"  strict (MONOMER ORGANIC pred = FP):      P={ss['precision']:.4f} "
+          f"R={ss['recall']:.4f} F1={ss['f1']:.4f}  "
+          f"tp={strict['tp']} fp={strict['fp']} fn={strict['fn']}")
+    print(f"  lenient (MONOMER ORGANIC-ignored != FP): P={ls['precision']:.4f} "
+          f"R={ls['recall']:.4f} F1={ls['f1']:.4f}  "
+          f"tp={lenient['tp']} fp={lenient['fp']} fn={lenient['fn']}")
 
     # ---- check 2: ORGANIC tau sweep on VAL and TEST ------------------------
     org_idx = CLASS_TO_INDEX[CALIB_ORGANIC]

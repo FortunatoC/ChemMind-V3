@@ -23,6 +23,12 @@ class ByteCharCNN(nn.Module):
             nn.Conv1d(emb_dim, emb_dim, kernel_size=k, padding=k // 2) for k in KERNEL_SIZES
         )
         self.dropout = nn.Dropout(dropout)
+        # Robustness: the 3-kernel concat is 3*(d_c//3), which differs from d_c
+        # when d_c % 3 != 0 (e.g. d_c=128 -> 126). Project to exactly d_c so
+        # d_in = d_w + d_c always holds. For d_c=96 (3*32) this is Identity —
+        # no state_dict change, fully backward compatible.
+        cat_dim = emb_dim * len(KERNEL_SIZES)
+        self.out_proj = nn.Linear(cat_dim, d_c) if cat_dim != d_c else nn.Identity()
 
     def forward(self, byte_ids: torch.Tensor) -> torch.Tensor:
         """byte_ids: (B, T, W) long tensor with values 0..256."""
@@ -36,6 +42,6 @@ class ByteCharCNN(nn.Module):
             # torch.use_deterministic_algorithms(True).
             h = conv(x).max(dim=-1).values  # (B*T, E)
             outs.append(h)
-        h = torch.cat(outs, dim=-1)  # (B*T, D_c)
-        h = h.reshape(b, t, -1)
+        h = torch.cat(outs, dim=-1)
+        h = self.out_proj(h.reshape(b, t, -1))  # (B, T, D_c) exactly
         return self.dropout(h)  # (B, T, D_c)

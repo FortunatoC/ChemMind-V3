@@ -1,4 +1,4 @@
-"""Unit tests: V3.2 / schema-s9 registration (taxonomy, config, snapshot name)."""
+"""Unit tests: V3.3 / schema-s10 registration (taxonomy, config, snapshot name)."""
 
 import pytest
 
@@ -16,9 +16,9 @@ def test_biomaterials_tier_and_mask():
     assert dataset_mask("biomaterials") == (1, 1, 1, 1)
 
 
-def test_snapshot_name_schema9():
+def test_snapshot_name_schema10():
     src = [SourceSpec("biomaterials", "biomaterials", hf_repo="lamm-mit/x")]
-    assert snapshot_name(PipelineConfig(), src, {}).startswith("s9_")
+    assert snapshot_name(PipelineConfig(), src, {}).startswith("s10_")
 
 
 def test_biomaterials_split_overrides_70_15_15():

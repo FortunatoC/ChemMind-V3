@@ -311,3 +311,60 @@ def test_balanced_stats_record_pools_and_selection():
     assert stats["per_term_pool"]["collagen"] == 10
     assert stats["per_term_selected"]["curcumin"] == 3
     assert stats["per_term_selected"]["collagen"] == 5
+
+
+# --- s10: V3.3 interventions (task 2a / 3a / 3c) ------------------------------
+
+
+def test_all_polymer_terms_ignore_organic():
+    # Task 2a: every biopolymer term (positive labels {CHEM_OR_MAT, POLYMER})
+    # must IGNORE ORGANIC — the weak-bridge curates collagen/gelatin/chitosan/
+    # cellulose as ORGANIC on other datasets, so ORGANIC=0 here would
+    # contradict that supervision.
+    from chemmind.ingestion.biomaterials import BIOMATERIALS_TERMS
+    polymer_terms = [t for t, (labels, _ig) in BIOMATERIALS_TERMS.items()
+                     if set(labels) == {"CHEM_OR_MAT", "POLYMER"}]
+    assert polymer_terms, "no biopolymer terms found"
+    for term in polymer_terms:
+        _labels, ignored = BIOMATERIALS_TERMS[term]
+        assert "ORGANIC" in ignored, f"{term} does not ignore ORGANIC"
+
+
+def test_subspan_term_component_ignored():
+    # Task 3a: "alginate" (L=1) inside the multi-word "sodium alginate" is
+    # emitted as an explicit hard-negative span carrying the parent's positive
+    # labels in span_ignored -> collate zeroes POLYMER/CHEM_OR_MAT gradient
+    # (no contradictory negatives against standalone "alginate" positives).
+    rows = build_biomaterials_rows(
+        ["Sodium alginate beads were formed."], _no_predictions
+    )
+    row = rows[0]
+    parent = row["span_surfaces"].index("Sodium alginate")
+    assert row["span_labels"][parent] == ["CHEM_OR_MAT", "POLYMER"]
+    sub = [j for j in range(len(row["span_starts"]))
+           if row["span_surfaces"][j].lower().strip("-") == "alginate"
+           and row["span_ends"][j] - row["span_starts"][j] == 1]
+    assert sub, "no alginate sub-span emitted"
+    j = sub[0]
+    assert row["span_labels"][j] == []
+    assert row["span_ignored"][j] == ["CHEM_OR_MAT", "POLYMER"]
+
+
+def test_single_token_match_has_no_subspan():
+    # Task 3a: single-token matches (te - ts == 1) get no sub-span.
+    rows = build_biomaterials_rows(["Collagen scaffolds formed."], _no_predictions)
+    assert rows[0]["span_surfaces"] == ["Collagen"]
+
+
+def test_token_offsets_consistent_and_nonneg():
+    # Task 3c: token_starts/token_ends index into the stored normalized text
+    # (" ".join(tokens)) and are always >= 0 (the pre-s10 code double-subtracted
+    # the sentence offset, yielding negatives).
+    text = ("Collagen and sodium alginate scaffolds were crosslinked "
+            "with genipin in PBS.")
+    rows = build_biomaterials_rows([text], _no_predictions)
+    row = rows[0]
+    assert row["text"] == " ".join(row["tokens"])
+    for s, e, tok in zip(row["token_starts"], row["token_ends"], row["tokens"]):
+        assert s >= 0 and e >= 0
+        assert row["text"][s:e] == tok
