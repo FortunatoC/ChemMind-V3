@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<collection>
+  <document>
+    <id>999</id>
+    <passage>
+      <infon key="type">abstract</infon>
+      <offset>100</offset>
+      <text>The compound benzene was tested.</text>
+      <annotation id='0'>
+        <infon key="type">Chemical</infon>
+        <location offset='113' length='7' />
+        <text>benzene</text>
+      </annotation>
+    </passage>
+  </document>
+</collection>

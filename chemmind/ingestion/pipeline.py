@@ -102,7 +102,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
 
     payload = json.dumps(
         {
-            "schema": 5,
+            "schema": 6,
             "pipe_cfg": pipe_cfg.to_dict(),
             "sources": [
                 {"dataset": s.dataset, "fmt": s.fmt, "path": s.path, "hf_repo": s.hf_repo}
@@ -114,7 +114,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
     )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:6]
     day = datetime.date.today().strftime("%Y.%m.%d")
-    return f"s5_{day}_{digest}"
+    return f"s6_{day}_{digest}"
 
 
 def _doc_split(dataset: str, text: str, pipe_cfg: PipelineConfig) -> str:
@@ -267,8 +267,9 @@ def _process_doc(
             merged_ignore[tspan].update(ignored)
             if tspan not in merged_surface:
                 ts0, te0 = tspan
-                s_start = sent_tokens[ts0].start - sent.char_offset
-                s_end = sent_tokens[te0 - 1].end - sent.char_offset
+                # token offsets are sentence-local: index sent.text directly.
+                s_start = sent_tokens[ts0].start
+                s_end = sent_tokens[te0 - 1].end
                 merged_surface[tspan] = sent.text[s_start:s_end]
         n_tokens = len(sent_tokens)
         chunks: list[tuple[int, int]] = []
@@ -309,7 +310,7 @@ def _process_doc(
                 {
                     "id": f"{dataset}:{doc_id}:{sent_i}:{chunk_i}",
                     "dataset": dataset,
-                    "text": "".join(t.text for t in chunk_tokens),
+                    "text": " ".join(t.text for t in chunk_tokens),
                     "char_offset": chunk_tokens[0].start + sent.char_offset,
                     "tokens": [t.text for t in chunk_tokens],
                     "token_starts": [t.start - sent.char_offset for t in chunk_tokens],
@@ -367,6 +368,24 @@ def _write_dataset_chunks(
 
 def dataset_complete(out_dir: Path, dataset: str) -> bool:
     return (out_dir / dataset / "_dataset.done").exists()
+
+
+def _filter_sofc_rows(rows: list[dict]) -> list[dict]:
+    """sofc-exp is ~97% empty on train (rows with no positive span). Keep every
+    positive row plus a deterministic 1:1 sample of negative rows per split so
+    hard negatives do not drown the supervision. Val/test are cleaned identically.
+    """
+    by_split: dict[str, list[dict]] = {}
+    for r in rows:
+        by_split.setdefault(r.get("split", "train"), []).append(r)
+    out: list[dict] = []
+    for split in sorted(by_split):
+        srows = by_split[split]
+        pos = [r for r in srows if any(r["span_labels"])]
+        neg = sorted((r for r in srows if not any(r["span_labels"])), key=lambda r: r["id"])
+        out.extend(pos)
+        out.extend(neg[: len(pos)])
+    return out
 
 
 def ingest(
@@ -467,6 +486,8 @@ def ingest(
             all_conflicts.extend(item["conflicts"])
             for k, v in item["stats"].items():
                 total_stats[k] += v
+        if dataset == "sofc-exp":
+            rows = _filter_sofc_rows(rows)
         # Weak-Bridge Promoter: lift gold CHEM_OR_MAT spans to ORGANIC/INORGANIC
         # on TRAIN rows of weak-bridge datasets only (val/test stay human-only).
         before_counts = count_span_classes(rows)
@@ -489,7 +510,7 @@ def ingest(
     atomic_write_json(conflicts, out_dir / "conflicts.json")
     atomic_write_json(
         {
-            "schema": 5,
+            "schema": 6,
             "pipe_cfg": pipe_cfg.to_dict(),
             "n_docs_in": n_docs_in,
             "n_docs_kept": len(kept),

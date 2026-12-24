@@ -54,6 +54,20 @@ def test_bioc_pubtator_fixture():
         assert a.end > a.start
 
 
+def test_bioc_pubtator_docoffset():
+    """BC5CDR stores document-relative <location offset>; the passage <offset>
+    must be subtracted so abstract spans land on the chemical, not English words.
+    Drift (100) exceeds the anchor window, so subtraction is what fixes it.
+    """
+    docs = parse_bioc_file(FIX / "bioc" / "pubtator_docoffset.bioc")
+    assert len(docs) == 1
+    doc = docs[0]
+    assert len(doc.annotations) == 1
+    a = doc.annotations[0]
+    assert doc.text[a.start:a.end] == "benzene"  # passage-local, not doc offset
+    assert a.labels == ("Chemical",)
+
+
 def test_jsonl_ner_fixture():
     docs = parse_jsonl_ner(FIX / "jsonl_ner" / "sample.jsonl")
     assert len(docs) == 2

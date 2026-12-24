@@ -70,6 +70,37 @@ def parse_brat_dir(directory: str | Path) -> list[RawDoc]:
     return docs
 
 
+def _anchor_surface(
+    text: str, surface: str, expected_start: int, window: int = 32
+) -> tuple[int, int] | None:
+    """Locate ``surface`` in ``text`` as close as possible to ``expected_start``.
+
+    The BC5CDR/PubTator BioC annotation carries the annotated mention as its own
+    ``<text>`` child — ground truth even when ``<location>`` drifts: some passages
+    store document-relative offsets whose ``<passage><offset>`` is off by a few
+    characters, and some ``length`` attributes under-count multi-word mentions.
+    Returns passage-local ``(start, end)`` sized by the surface, or ``None`` when
+    the surface is not found within ``window`` of the expectation — callers drop
+    such spans rather than emit one matching no annotated text.
+    """
+    n = len(surface)
+    if n == 0:
+        return None
+    if expected_start >= 0 and text.startswith(surface, expected_start):
+        return (expected_start, expected_start + n)
+    lo = max(0, expected_start - window)
+    hi = min(len(text), expected_start + window + n)
+    best: int | None = None
+    idx = text.find(surface, lo, hi)
+    while idx != -1:
+        if best is None or abs(idx - expected_start) < abs(best - expected_start):
+            best = idx
+        idx = text.find(surface, idx + 1, hi)
+    if best is None:
+        return None
+    return (best, best + n)
+
+
 def parse_bioc_file(path: str | Path) -> list[RawDoc]:
     """BioC XML passages with text + offset annotations.
 
@@ -77,6 +108,14 @@ def parse_bioc_file(path: str | Path) -> list[RawDoc]:
     ``<offset>``/``<len>`` or two ``<offset>``s) and the PubTator-derived
     BC5CDR flavour (direct ``<text>`` node, ``<infon key="type">`` labels,
     ``<location offset='s' length='n'/>``).
+
+    Offset handling: BC5CDR ``<location offset>`` values are DOCUMENT-relative,
+    so each is shifted by the passage's ``<offset>`` (its start in the document)
+    to become passage-local — without this, every abstract annotation lands
+    ``len(title)`` characters late and gold spans fall on English words instead
+    of the chemicals. Spans are then anchored to the annotation's ``<text>``
+    surface (:func:`_anchor_surface`); spans whose surface cannot be located are
+    dropped, so every emitted span matches its annotated mention exactly.
     """
     path = Path(path)
     tree = ET.parse(path)
@@ -88,6 +127,10 @@ def parse_bioc_file(path: str | Path) -> list[RawDoc]:
             continue
         plains = list(text_node.iter("plain"))
         text = "".join((p.text or "") for p in plains) if plains else (text_node.text or "")
+        off_node = passage.find("offset")
+        passage_offset = 0
+        if off_node is not None and off_node.text and off_node.text.strip().isdigit():
+            passage_offset = int(off_node.text.strip())
         annotations: list[RawAnnotation] = []
         # <annotations> is a sibling of <text> inside <passage>: iterate the
         # whole passage subtree.
@@ -112,7 +155,18 @@ def parse_bioc_file(path: str | Path) -> list[RawDoc]:
                     if off is not None and ln is not None and off.isdigit() and ln.isdigit():
                         start, end = int(off), int(off) + int(ln)
                         break
-            if start is None or end is None or end <= start:
+            if start is None or end is None:
+                continue
+            start -= passage_offset  # document-relative -> passage-local
+            end -= passage_offset
+            surf_node = ann.find("text")
+            surface = (surf_node.text or "") if surf_node is not None else ""
+            if surface:
+                anchored = _anchor_surface(text, surface, start)
+                if anchored is None:
+                    continue  # surface not found near expectation: drop the span
+                start, end = anchored
+            if end <= start:
                 continue
             annotations.append(RawAnnotation(start, end, (label,)))
         docs.append(RawDoc(text=text, dataset=path.stem, annotations=annotations, doc_id=f"{path.stem}:{len(docs)}"))

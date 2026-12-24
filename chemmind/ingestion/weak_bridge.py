@@ -102,6 +102,12 @@ _ORGANIC_SUFFIXES = (
     "amine", "oic",
 )
 
+# Quantity / unit tokens that end in "-ol" (or look organic) but are measurement
+# units, not compounds: never promote these to ORGANIC on the suffix rule.
+_QUANTITY_UNITS = frozenset({
+    "mmol", "mol", "umol", "nmol", "pmol", "kmol", "vol", "wt", "ml", "dl", "kl",
+})
+
 # Curated high-confidence organic molecules / drugs (seed; user-extendable).
 _CURATED_ORGANIC = frozenset(
     {
@@ -146,7 +152,7 @@ def _has_organic_formula(surface: str) -> bool:
 def _has_organic_suffix(surface: str) -> bool:
     # A word ending in an organic suffix (>=4 chars to avoid e.g. "Al" noise).
     for word in re.findall(r"[a-z]+", surface.lower()):
-        if len(word) < 4:
+        if len(word) < 4 or word in _QUANTITY_UNITS:
             continue
         for suf in _ORGANIC_SUFFIXES:
             if word.endswith(suf) and len(word) > len(suf) + 1:
