@@ -1,19 +1,22 @@
-"""``eval_holdout_test.py`` — unbiased final evaluation on the held-out test split.
+"""Held-out per-dataset breakdown + ORGANIC threshold sensitivity (V3.2.0 eval).
 
-The test split is stamped at ingestion time (document-level hash split, schema>=4)
-and is never used for training or calibration. This script loads a run's
-``best_val.pt`` + ``calib.json`` (T_c/tau_c tuned on the *validation* split),
-decodes the **test** split with the per-class-occupancy resolver, and reports
-per-class P/R/F1 + masked BCE NLL — the final quality-gate numbers.
+Check 1: per-dataset TEST metrics (all datasets in the snapshot) + the
+``original5`` aggregate (everything except ``biomaterials``) for the 1:1
+comparison against the s7 baseline. ORGANIC on test is measured only where
+ORGANIC is supervised (``class_mask``=1): polymerabstracts + biomaterials —
+bc5cdr/chemu/matscholar/sofc-exp val/test carry CHEM_OR_MAT-only gold.
 
-Run (from the repo root, after ``chemmind-train`` + ``chemmind-calibrate``)::
+Check 2: ORGANIC ``tau`` sensitivity on VAL and TEST at
+[0.35, 0.45, 0.55, 0.65, 0.80] (other classes kept at their calib values),
+to separate "calibration chose a too-high ORGANIC threshold" from
+"training lost ORGANIC capacity".
 
-    uv run --env-file .env --no-sync python scripts/eval_holdout_test.py \
-        --run runs/<ts>_full --device cuda
+One forward pass per split; every sweep is numpy-only over the collected
+arrays. Read-only: writes nothing except the optional ``--out`` JSON.
 
-Decoding + metrics reuse :mod:`chemmind.calibration` internals so the test
-numbers are produced by exactly the same resolver / span_f1 / NLL masking as
-calibration — only the split and the fixed (T_c, tau_c) differ.
+Usage:
+    uv run --no-sync python scripts/eval_holdout_test.py --run runs/<ts>_full
+    uv run --no-sync python scripts/eval_holdout_test.py --run runs/<ts>_full --device cpu
 """
 
 from __future__ import annotations
@@ -21,146 +24,219 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import defaultdict
 from pathlib import Path
 
-import numpy as np
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
 
-# Reused from calibration so test metrics match calibration's decode/metric path.
-from chemmind.calibration import _class_nll_at, _result_at, collect_val_arrays
-from chemmind.checkpoint import atomic_write_json, read_json, torch_load
-from chemmind.cli.common import bootstrap
+import numpy as np
+import torch
+
+from chemmind.checkpoint import read_json, torch_load
+from chemmind.cli.common import bootstrap, latest_run_dir
 from chemmind.config import ModelConfig, TrainConfig
+from chemmind.decoding import decode_threshold
 from chemmind.ingestion.pipeline import load_examples
+from chemmind.metrics import span_f1
 from chemmind.model.network import ChemMindNet
-from chemmind.taxonomy import CLASSES
-from chemmind.training.data import ExampleStore, make_dataloader, split_by_column
+from chemmind.training.data import ExampleStore, make_dataloader
+from chemmind.taxonomy import CLASS_TO_INDEX, CLASSES
+
+TAU_GRID_ORGANIC = (0.35, 0.45, 0.55, 0.65, 0.80)
+CALIB_ORGANIC = "ORGANIC"
+
+
+def _collect_tagged(model, model_cfg, loader, device, rows):
+    """Forward ``loader`` once; keep per-example logits/golds/masks plus the
+    source dataset tag (shuffle=False preserves row order)."""
+    model.eval()
+    items: list[dict] = []
+    idx = 0
+    with torch.no_grad():
+        for batch in loader:
+            n = len(batch["gold_triples"])
+            moved = {
+                k: (v.to(device) if torch.is_tensor(v) else v) for k, v in batch.items()
+            }
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
+                out = model(moved["buckets"], moved["byte_ids"], moved["seq_len"], None)
+            items.append(
+                {
+                    "logits": out.span_logits.detach().float().cpu().numpy(),
+                    "span_mask": out.span_mask.cpu().numpy(),
+                    "seq_len": moved["seq_len"].cpu().numpy(),
+                    "golds": moved["gold_triples"],
+                    "class_mask": moved["class_mask"].cpu().numpy(),
+                    "datasets": [rows[idx + j]["dataset"] for j in range(n)],
+                }
+            )
+            idx += n
+    if idx != len(rows):
+        raise RuntimeError(f"loader yielded {idx} examples, expected {len(rows)}")
+    return items
+
+
+def _decode_tagged(items, temperature, tau, l_max):
+    """Decode + collect (dataset, pred, gold, class_mask) per example."""
+    t = np.asarray(temperature, dtype=np.float32)
+    tagged: list[tuple[str, frozenset, frozenset, np.ndarray]] = []
+    for item in items:
+        x = np.clip(item["logits"] / t, np.float32(-50.0), np.float32(50.0))
+        probs = (1.0 / (1.0 + np.exp(-x))).astype(np.float32)
+        per_example = decode_threshold(probs, item["span_mask"], item["seq_len"], l_max, tau)
+        for j, ents in enumerate(per_example):
+            tagged.append(
+                (
+                    item["datasets"][j],
+                    frozenset((e.start, e.end, e.label) for e in ents),
+                    item["golds"][j],
+                    item["class_mask"][j],
+                )
+            )
+    return tagged
+
+
+def _f1_of(tagged):
+    res = span_f1([t[1] for t in tagged], [t[2] for t in tagged], [t[3] for t in tagged])
+    return res
+
+
+def _load_run(args):
+    bootstrap()
+    run_dir = args.run
+    if run_dir is None:
+        best = latest_run_dir(args.run_root, "best_val.pt")
+        if best is None:
+            raise SystemExit("error: no run with best_val.pt under --run-root")
+        run_dir = best.parent
+    run_dir = Path(run_dir)
+    weights = run_dir / "best_val.pt"
+    calib_path = run_dir / "calib.json"
+    if not weights.exists() or not calib_path.exists():
+        raise SystemExit(f"error: {run_dir} needs best_val.pt + calib.json "
+                         "(run chemmind-calibrate first)")
+    meta = read_json(run_dir / "meta.json")
+    data = Path(meta["data_snapshot"])
+    calib = read_json(calib_path)
+    tau = np.zeros(len(CLASSES), dtype=np.float32)
+    for cls, value in calib.get("thresholds", {}).items():
+        if cls in CLASS_TO_INDEX:
+            tau[CLASS_TO_INDEX[cls]] = float(value)
+    temperature = calib.get("temperature", 1.0)
+    model_cfg = ModelConfig.from_dict(meta.get("model_cfg", {}) or {})
+    model = ChemMindNet(model_cfg)
+    model.load_state_dict(torch_load(weights)["model"])
+    device = args.device
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = model.to(device)
+    return run_dir, data, model, model_cfg, device, temperature, tau
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="eval-holdout-test",
-        description="Per-class P/R/F1 + NLL of the calibrated model on the held-out "
-                    "test split (stamped at ingest; never trained on or calibrated on).",
+        prog="eval_holdout_test",
+        description="Per-dataset held-out breakdown + ORGANIC tau sensitivity.",
     )
-    parser.add_argument("--run", type=Path, required=True,
-                        help="run dir containing best_val.pt, calib.json, meta.json")
-    parser.add_argument("--data", type=Path, default=None,
-                        help="snapshot dir (default: run meta.json data_snapshot)")
+    parser.add_argument("--run", type=Path, default=None,
+                        help="run dir (default: latest with best_val.pt)")
+    parser.add_argument("--run-root", type=Path, default=Path("runs"))
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--out", type=Path, default=None,
-                        help="optional path to write the JSON result")
+                        help="optional JSON output path")
     args = parser.parse_args(argv)
 
-    bootstrap()
-    run_dir = args.run
-    meta_path = run_dir / "meta.json"
-    if not meta_path.exists():
-        print(f"error: missing {meta_path}", file=sys.stderr)
-        return 2
-    meta = read_json(meta_path)
-    data = args.data or Path(meta["data_snapshot"])
-
-    weights = run_dir / "best_val.pt"
-    calib_path = run_dir / "calib.json"
-    for path in (weights, calib_path):
-        if not path.exists():
-            print(f"error: missing {path} — run chemmind-train + chemmind-calibrate first",
-                  file=sys.stderr)
-            return 2
-    calib = read_json(calib_path)
-
+    run_dir, data, model, model_cfg, device, temperature, tau_calib = _load_run(args)
     rows = load_examples(data)
-    if not rows:
-        print(f"error: no examples in {data}", file=sys.stderr)
-        return 2
-    _train, _val, test_rows = split_by_column(rows)
-    if not test_rows:
-        print("error: snapshot has no test split "
-              "(needs schema>=4 and test_fraction>0 at ingest)", file=sys.stderr)
-        return 2
+    val_rows = [r for r in rows if r.get("split") == "val"]
+    test_rows = [r for r in rows if r.get("split") == "test"]
+    print(f"run={run_dir} snapshot={data} device={device}")
+    print(f"val rows={len(val_rows)}  test rows={len(test_rows)}")
 
-    model_cfg = (ModelConfig.from_dict(meta["model_cfg"])
-                 if "model_cfg" in meta else ModelConfig())
-    dataset_ids = {k: int(v) for k, v in meta["dataset_ids"].items()}
+    train_cfg = TrainConfig(batch_size=args.batch_size, num_workers=0, device=device)
+    dataset_ids = {k: int(v) for k, v in read_json(run_dir / "meta.json")["dataset_ids"].items()}
+    l_max = model_cfg.l_max
 
-    model = ChemMindNet(model_cfg)
-    model.load_state_dict(torch_load(weights)["model"])
+    def collect(rs):
+        loader = make_dataloader(ExampleStore(rs), model_cfg, train_cfg, dataset_ids,
+                                 shuffle=False, num_workers=0)
+        return _collect_tagged(model, model_cfg, loader, device, rs)
 
-    train_cfg = TrainConfig(batch_size=args.batch_size, num_workers=0, device=args.device)
-    test_loader = make_dataloader(
-        ExampleStore(test_rows), model_cfg, train_cfg, dataset_ids,
-        shuffle=False, num_workers=0,
-    )
-    device = train_cfg.resolved_device()
-    model = model.to(device)
+    test_items = collect(test_rows)
+    val_items = collect(val_rows)
 
-    batches = collect_val_arrays(model, model_cfg, test_loader, device)
-    temperature = calib["temperature"]  # per-class T_c (list of len(CLASSES))
-    tau = np.array([calib["thresholds"][cls] for cls in CLASSES], dtype=np.float32)
-
-    f1 = _result_at(batches, temperature, tau, model_cfg.l_max)
-    nll = {CLASSES[c]: _class_nll_at(batches, temperature, c)
-           for c in range(len(CLASSES))}
-
-    per_class: dict[str, dict] = {}
-    for cls in CLASSES:
-        pc = f1["per_class"][cls]
-        per_class[cls] = {
-            "precision": pc["precision"],
-            "recall": pc["recall"],
-            "f1": pc["f1"],
-            "tp": pc["tp"],
-            "fp": pc["fp"],
-            "fn": pc["fn"],
-            "nll": nll[cls],
-        }
-
-    # Per-dataset breakdown: identical decode/metric path, rows filtered by
-    # dataset. The test split is stamped at ingest and never trained/calibrated
-    # on, so these are unbiased per-source numbers.
-    per_ds: dict[str, dict] = {}
-    by_ds: dict[str, list] = {}
-    for r in test_rows:
-        by_ds.setdefault(r["dataset"], []).append(r)
-    for ds_name in sorted(by_ds):
-        ds_loader = make_dataloader(
-            ExampleStore(by_ds[ds_name]), model_cfg, train_cfg, dataset_ids,
-            shuffle=False, num_workers=0,
-        )
-        ds_batches = collect_val_arrays(model, model_cfg, ds_loader, device)
-        ds_f1 = _result_at(ds_batches, temperature, tau, model_cfg.l_max)
-        per_ds[ds_name] = {
-            "n_rows": len(by_ds[ds_name]),
-            "macro_f1": ds_f1["macro_f1"],
-            "per_class": {
-                cls: {
-                    "f1": ds_f1["per_class"][cls]["f1"],
-                    "precision": ds_f1["per_class"][cls]["precision"],
-                    "recall": ds_f1["per_class"][cls]["recall"],
-                }
-                for cls in CLASSES
-            },
-        }
-
-    result = {
+    # ---- check 1: per-dataset TEST breakdown at calib (T, tau) -------------
+    tagged_test = _decode_tagged(test_items, temperature, tau_calib, l_max)
+    groups: dict[str, list] = defaultdict(list)
+    for rec in tagged_test:
+        groups[rec[0]].append(rec)
+    overall = _f1_of(tagged_test)
+    original5 = _f1_of([r for r in tagged_test if r[0] != "biomaterials"])
+    report: dict = {
         "run": str(run_dir),
         "snapshot": str(data),
-        "n_test_rows": len(test_rows),
-        "calibration": {
-            "temperature": temperature,
-            "thresholds": calib["thresholds"],
+        "device": device,
+        "n_val": len(val_rows),
+        "n_test": len(test_rows),
+        "check1": {
+            "overall": overall,
+            "original5": original5,
+            "per_dataset": {},
         },
-        "test": {
-            "per_class": per_class,
-            "macro_f1": f1["macro_f1"],
-        },
-        "per_dataset": per_ds,
+        "check2": {"val": {}, "test": {}},
     }
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    print("\n== CHECK 1: per-dataset TEST (calibrated T/tau) ==")
+    print(f"overall (all datasets): macro_f1={overall['macro_f1']:.4f}  "
+          + "  ".join(f"{c}={overall['per_class'][c]['f1']:.4f}" for c in CLASSES))
+    print(f"original5 aggregate:    macro_f1={original5['macro_f1']:.4f}  "
+          + "  ".join(f"{c}={original5['per_class'][c]['f1']:.4f}" for c in CLASSES)
+          + "   (s7 1:1 baseline: 0.5025)")
+    for ds in sorted(groups):
+        res = _f1_of(groups[ds])
+        n = len(groups[ds])
+        report["check1"]["per_dataset"][ds] = {"n_rows": n, **res}
+        print(f"\n  {ds} (n={n}): macro_f1={res['macro_f1']:.4f}")
+        for c in CLASSES:
+            pc = res["per_class"][c]
+            print(f"    {c:12s} F1={pc['f1']:.4f} P={pc['precision']:.4f} "
+                  f"R={pc['recall']:.4f} tp={pc['tp']} fp={pc['fp']} fn={pc['fn']}")
+
+    # ---- check 2: ORGANIC tau sweep on VAL and TEST ------------------------
+    org_idx = CLASS_TO_INDEX[CALIB_ORGANIC]
+    print(f"\n== CHECK 2: ORGANIC tau sensitivity (calib tau={tau_calib[org_idx]:.2f}) ==")
+    for split_name, items in (("val", val_items), ("test", test_items)):
+        report["check2"][split_name] = {}
+        print(f"\n  [{split_name}]")
+        print(f"  {'tau':>5s} | {'ORG F1':>7s} {'P':>6s} {'R':>6s} {'tp':>4s} {'fp':>4s} "
+              f"{'fn':>4s} | {'macro':>7s}")
+        for tau_org in TAU_GRID_ORGANIC:
+            tau_s = tau_calib.copy()
+            tau_s[org_idx] = float(tau_org)
+            tagged = _decode_tagged(items, temperature, tau_s, l_max)
+            res = _f1_of(tagged)
+            pc = res["per_class"][CALIB_ORGANIC]
+            marker = " <- calib" if abs(tau_org - tau_calib[org_idx]) < 1e-9 else ""
+            print(f"  {tau_org:5.2f} | {pc['f1']:7.4f} {pc['precision']:6.4f} "
+                  f"{pc['recall']:6.4f} {pc['tp']:4d} {pc['fp']:4d} {pc['fn']:4d} "
+                  f"| {res['macro_f1']:7.4f}{marker}")
+            report["check2"][split_name][f"{tau_org:.2f}"] = {
+                "organic": pc, "macro_f1": res["macro_f1"],
+            }
+        # gold ORGANIC span count on this split (supervised rows only)
+        n_gold = sum(
+            len({(s, e) for (s, e, lbl) in g if lbl == CALIB_ORGANIC})
+            for rec in _decode_tagged(items, temperature, tau_calib, l_max)
+            for g in [rec[2]]
+            if float(rec[3][org_idx]) == 1.0
+        )
+        print(f"  gold ORGANIC spans (supervised rows): {n_gold}")
+        report["check2"][split_name]["gold_organic_spans"] = n_gold
+
     if args.out:
-        atomic_write_json(result, args.out)
-        print(f"wrote {args.out}", file=sys.stderr)
+        args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"\nwrote {args.out}")
     return 0
 
 
