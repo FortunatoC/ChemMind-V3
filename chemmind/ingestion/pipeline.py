@@ -38,6 +38,12 @@ from chemmind.text import (
     tokenize,
 )
 
+# Processed-snapshot schema generation. s9: biomaterials per-term balanced
+# sampling + rare-class calibration guard (V3.2.1). The schema rides inside
+# the snapshot_name digest payload, so bumping it also invalidates cached
+# snapshot names; resume-safety compares it across snapshots (cli/common.py).
+SNAPSHOT_SCHEMA = 9
+
 EXAMPLE_SCHEMA = pa.schema(
     [
         ("id", pa.string()),
@@ -102,7 +108,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
 
     payload = json.dumps(
         {
-            "schema": 8,
+            "schema": SNAPSHOT_SCHEMA,
             "pipe_cfg": pipe_cfg.to_dict(),
             "sources": [
                 {"dataset": s.dataset, "fmt": s.fmt, "path": s.path, "hf_repo": s.hf_repo}
@@ -114,7 +120,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
     )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:6]
     day = datetime.date.today().strftime("%Y.%m.%d")
-    return f"s8_{day}_{digest}"
+    return f"s{SNAPSHOT_SCHEMA}_{day}_{digest}"
 
 
 def _doc_split(dataset: str, text: str, pipe_cfg: PipelineConfig) -> str:
@@ -556,7 +562,7 @@ def ingest(
     atomic_write_json(conflicts, out_dir / "conflicts.json")
     atomic_write_json(
         {
-            "schema": 8,
+            "schema": SNAPSHOT_SCHEMA,
             "pipe_cfg": pipe_cfg.to_dict(),
             "n_docs_in": n_docs_in,
             "n_docs_kept": len(kept),

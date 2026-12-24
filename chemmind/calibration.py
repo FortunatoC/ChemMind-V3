@@ -26,6 +26,16 @@ from chemmind.taxonomy import CLASSES
 T_GRID = np.geomspace(0.25, 4.0, 15)
 TAU_GRID = np.arange(0.05, 0.951, 0.05)
 
+# Rare-class guard (s9): on small val samples the F1-optimal tau can be an
+# extreme that zeroes recall (s8: tau_ORGANIC=0.80 chosen from 44 val spans,
+# test ORGANIC recall collapsed to 0.11). For classes with fewer than
+# RARE_CLASS_MIN_POSITIVES val gold spans: cap tau at RARE_TAU_CAP and, when
+# any capped candidate keeps val recall >= RARE_RECALL_FLOOR, pick the best F1
+# among those; otherwise the best F1 under the cap.
+RARE_CLASS_MIN_POSITIVES = 100
+RARE_TAU_CAP = 0.65
+RARE_RECALL_FLOOR = 0.25
+
 
 def collect_val_arrays(
     model,
@@ -123,6 +133,51 @@ def _class_nll_at(batches: list[dict], temperature, c: int) -> float:
     return num / den if den else 0.0
 
 
+def _class_val_positives(batches: list[dict], c: int) -> int:
+    """Gold span count of class ``c`` over the rows where it is supervised —
+    the same population span_f1 scores (mask-0 examples are skipped)."""
+    cls = CLASSES[c]
+    n = 0
+    for item in batches:
+        supervised = item["class_mask"][:, c] > 0.5
+        for i, gold in enumerate(item["golds"]):
+            if not bool(supervised[i]):
+                continue
+            n += sum(1 for (_s, _e, lbl) in gold if lbl == cls)
+    return n
+
+
+def _best_tau_for_class(
+    batches: list[dict],
+    temperature,
+    c: int,
+    tau_grid: np.ndarray,
+    l_max: int,
+    tau_base: np.ndarray,
+) -> float:
+    """tau_c maximizing class-c span F1 on val (T_c fixed, per-class occupancy
+    => no cross-class interference), with the rare-class guard documented at
+    RARE_CLASS_MIN_POSITIVES. Ties resolve to the lower tau: the grid is
+    ascending and ``max`` keeps the first maximum (same rule as the legacy
+    inline loop)."""
+    cls = CLASSES[c]
+    rare = _class_val_positives(batches, c) < RARE_CLASS_MIN_POSITIVES
+    candidates = [t for t in tau_grid if not rare or float(t) <= RARE_TAU_CAP]
+    if not candidates:  # custom grid entirely above the cap: fall back to it
+        candidates = list(tau_grid)
+    scored: list[tuple[float, float, float]] = []
+    for candidate in candidates:
+        probe = tau_base.copy()
+        probe[c] = candidate
+        pc = _result_at(batches, temperature, probe, l_max)["per_class"][cls]
+        scored.append((float(candidate), pc["f1"], pc["recall"]))
+    if rare:
+        feasible = [s for s in scored if s[2] >= RARE_RECALL_FLOOR]
+        if feasible:
+            scored = feasible
+    return max(scored, key=lambda s: s[1])[0]
+
+
 def calibrate(
     model,
     model_cfg: ModelConfig,
@@ -143,6 +198,8 @@ def calibrate(
     2. **tau_c on F1** -- with T_c fixed and per-class occupancy in
        decode_threshold, each class's threshold maximizes that class's F1 on its
        own supervised rows, independently (no cross-class token stealing).
+       Rare classes (< RARE_CLASS_MIN_POSITIVES val gold spans) go through the
+       tau cap + recall-floor guard in _best_tau_for_class.
 
     ``temperature`` is a per-class vector (list of ``len(CLASSES)`` floats).
     """
@@ -167,18 +224,11 @@ def calibrate(
 
     # Stage 2: per-class tau_c maximizing per-class F1 (T_c fixed; per-class
     # occupancy => class c's F1 depends only on tau_c, so no class sacrifices
-    # another to free tokens).
+    # another to free tokens). Rare classes go through the guard in
+    # _best_tau_for_class (tau cap + val-recall floor).
     tau = np.full(num_classes, 0.5, dtype=np.float32)
     for c in range(num_classes):
-        best_tau, best_f1 = 0.5, -1.0
-        for candidate in tau_grid:
-            probe_tau = tau.copy()
-            probe_tau[c] = candidate
-            f1_c = _result_at(batches, T_vec, probe_tau, l_max)["per_class"][CLASSES[c]]["f1"]
-            if f1_c > best_f1:
-                best_f1 = f1_c
-                best_tau = float(candidate)
-        tau[c] = best_tau
+        tau[c] = _best_tau_for_class(batches, T_vec, c, tau_grid, l_max, tau)
 
     final_result = _result_at(batches, T_vec, tau, l_max)
 

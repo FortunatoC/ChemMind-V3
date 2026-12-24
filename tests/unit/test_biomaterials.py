@@ -1,10 +1,11 @@
-"""Unit tests: token-direct biomaterials adapter (V3.2 / schema s8).
+"""Unit tests: token-direct biomaterials adapter (V3.2 / schema s9).
 
 Covers: token-stream dictionary matching (single-word, multi-word, hyphen-
-joined ``PLA-``/``PEG``, single-token composites), exact token indices,
-per-category labels/ignored, V3.1.0 protection spans (all-class ignored,
-score threshold, dictionary/stopword exclusion), deterministic hash split,
-control-sentence exclusion, T<=256 filter, dedup, row schema fields.
+joined ``PLA-``/``PEG``, single-token composites, term-prefix ``Curcumin-
+loaded``), exact token indices, per-category labels/ignored, V3.1.0
+protection spans (all-class ignored, score threshold, dictionary/stopword
+exclusion), deterministic hash split, control-sentence exclusion, T<=256
+filter, dedup, row schema fields, s9 balanced per-term sampling.
 """
 
 import pytest
@@ -216,3 +217,97 @@ def test_max_sentences_cap():
     texts = [f"Sentence {i} with collagen." for i in range(10)]
     rows = build_biomaterials_rows(texts, _no_predictions, max_sentences=4)
     assert len(rows) == 4
+
+
+# --- s9: term-prefix matching -------------------------------------------------
+
+
+def test_match_term_prefix_single_token():
+    # "Curcumin-loaded" is ONE token with a non-term suffix: the term head
+    # still supervises (the s8 control sentence 5 matched nothing).
+    tokens = tokenize("Curcumin-loaded beads were prepared.")
+    assert _match_terms(tokens) == [(0, 1, "curcumin")]
+
+
+def test_match_term_prefix_non_term_head_unmatched():
+    # "sodium" alone is not a term (only "sodium alginate"): no match.
+    tokens = tokenize("Sodium-chloride solutions were prepared.")
+    assert _match_terms(tokens) == []
+
+
+# --- s9: balanced per-term sampling -------------------------------------------
+
+
+def _count_surfaces(rows, surface):
+    return sum(1 for r in rows for s in r["span_surfaces"] if s.lower() == surface)
+
+
+def test_balanced_per_term_budget_caps_common_takes_rare():
+    texts = [f"Curcumin assay number {i} was run." for i in range(3)] + \
+            [f"Collagen scaffold number {i} was tested." for i in range(30)]
+    rows = build_biomaterials_rows(
+        texts, _no_predictions, per_term_budget=5, max_sentences=100
+    )
+    # rare term: pool (3) < budget -> all taken; common term: capped at budget
+    assert _count_surfaces(rows, "curcumin") == 3
+    assert _count_surfaces(rows, "collagen") == 5
+
+
+def test_balanced_global_cap():
+    texts = [f"Collagen sentence number {i}." for i in range(50)]
+    rows = build_biomaterials_rows(
+        texts, _no_predictions, per_term_budget=10, max_sentences=7
+    )
+    assert len(rows) == 7
+
+
+def test_legacy_mode_is_source_order():
+    texts = [f"Curcumin rare {i}." for i in range(3)] + \
+            [f"Collagen common {i}." for i in range(10)]
+    rows = build_biomaterials_rows(texts, _no_predictions, max_sentences=4)
+    assert len(rows) == 4
+    # source order: the 3 curcumin sentences first, then the first collagen
+    surfaces = [s.lower() for r in rows for s in r["span_surfaces"]]
+    assert surfaces.count("curcumin") == 3
+    assert surfaces.count("collagen") == 1
+
+
+def test_balanced_composite_counts_toward_components():
+    texts = [
+        "collagen-hydroxyapatite scaffolds formed.",   # composite: both terms
+        "Hydroxyapatite ceramics were sintered.",      # hydroxyapatite only
+        "Collagen films were cast.",                   # collagen only
+    ]
+    rows = build_biomaterials_rows(
+        texts, _no_predictions, per_term_budget=1, max_sentences=10
+    )
+    # collagen pool: [composite, films]; hydroxyapatite pool: [composite,
+    # ceramics]. Term-major (collagen first): composite selected for collagen;
+    # hydroxyapatite then takes ceramics (composite already chosen); the
+    # collagen budget is spent, so films stay out.
+    surfaces = sorted(s.lower() for r in rows for s in r["span_surfaces"])
+    assert len(rows) == 2
+    assert surfaces == ["collagen-hydroxyapatite", "hydroxyapatite"]
+
+
+def test_balanced_sentence_selected_once_across_terms():
+    texts = ["Collagen and hydroxyapatite scaffolds.", "Gelatin gels formed.", "PCL fibers."]
+    rows = build_biomaterials_rows(
+        texts, _no_predictions, per_term_budget=5, max_sentences=10
+    )
+    # sentence 1 pools under two terms but yields a single row
+    assert len(rows) == 3
+    assert len({r["id"] for r in rows}) == 3
+
+
+def test_balanced_stats_record_pools_and_selection():
+    stats: dict = {}
+    texts = [f"Curcumin assay {i}." for i in range(3)] + \
+            [f"Collagen scaffold {i}." for i in range(10)]
+    build_biomaterials_rows(
+        texts, _no_predictions, per_term_budget=5, stats_out=stats
+    )
+    assert stats["per_term_pool"]["curcumin"] == 3
+    assert stats["per_term_pool"]["collagen"] == 10
+    assert stats["per_term_selected"]["curcumin"] == 3
+    assert stats["per_term_selected"]["collagen"] == 5

@@ -1,4 +1,4 @@
-"""Token-direct biomaterials adapter (V3.2 / schema s8).
+"""Token-direct biomaterials adapter (V3.2 / schema s9).
 
 Source: ``lamm-mit/bio-materials-text-60K`` (HF Parquet, ~61.7k paragraphs,
 train split only). Unlike the generic RawDoc path, this adapter TOKENISES the
@@ -18,6 +18,15 @@ Selection (deterministic, source order):
   (normalised equality or token-set Jaccard >= 0.8) so the qualitative-test
   surfaces never leak into training;
 - capped at ``max_sentences`` (default 2000).
+
+``per_term_budget`` (s9) switches to BALANCED per-term sampling: every
+eligible sentence is pooled under each dictionary term it contains
+(composites count toward all component terms), then up to
+``per_term_budget`` sentences are taken per term — term-major, source order
+within a term — under the same global ``max_sentences`` cap. This guarantees
+rare terms (curcumin, ti-6al-4v, genipin, ...) real coverage instead of
+letting common terms saturate the source-order budget (the s8 failure mode:
+2 curcumin / 4 ti-6al-4v / 2 magnetite / 2 doxorubicin gold spans in train).
 
 Per-term supervision (dataset_mask (1,1,1,1); per-span labels/ignored decide
 the direction):
@@ -43,6 +52,7 @@ Tier weight 0.5 (taxonomy.SOURCE_TIER_WEIGHTS).
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -160,7 +170,10 @@ def _match_terms(tokens: Sequence) -> list[tuple[int, int, str]]:
     (b) space-joined multi-word terms (2..4 tokens);
     (c) hyphen-joined multi-token surfaces (2..6 tokens, ``--`` collapsed):
     ``Ti-`` + ``6`` + ``Al-`` + ``4`` + ``V`` -> ``ti-6al-4v``;
-    (d) composite surfaces (see :func:`_is_composite`).
+    (d) composite surfaces (see :func:`_is_composite`);
+    (e) term-prefix single tokens: a hyphenated token whose head is a
+    dictionary term supervises the head (``Curcumin-loaded`` -> ``curcumin``;
+    the s8 control sentence "Curcumin-loaded ..." matched nothing).
     """
     lower = [t.text.lower() for t in tokens]
     n = len(lower)
@@ -171,6 +184,10 @@ def _match_terms(tokens: Sequence) -> list[tuple[int, int, str]]:
         bare = lower[i].strip("-")
         if bare and (bare in BIOMATERIALS_TERMS or _is_composite(bare)):
             best_end, best_surf = i + 1, bare
+        elif bare and "-" in bare:
+            head = bare.split("-", 1)[0]
+            if head in BIOMATERIALS_TERMS:
+                best_end, best_surf = i + 1, head
         for k in (2, 3, 4):
             if i + k <= n:
                 surf = " ".join(lower[i : i + k])
@@ -296,13 +313,88 @@ def make_release_predictor(releases_root: str | Path, device: str = "cpu"):
     return predict
 
 
+def _build_row(
+    tokens, matches, sent_text, char_offset, doc_id, sent_i,
+    predict_fn, pipe_cfg, dataset, dmask, weight, stats,
+):
+    """Assemble one token-direct example row from pre-matched tokens:
+    dictionary spans + V3.1.0 protection spans + subword features."""
+    span_starts: list[int] = []
+    span_ends: list[int] = []
+    span_labels: list[list[str]] = []
+    span_ignored: list[list[str]] = []
+    span_surfaces: list[str] = []
+    for ts, te, surf in matches:
+        labels, ignored = _span_classes(surf)
+        span_starts.append(ts)
+        span_ends.append(te)
+        span_labels.append(sorted(labels))
+        span_ignored.append(sorted(ignored))
+        span_surfaces.append(sent_text[tokens[ts].start : tokens[te - 1].end])
+
+    # --- V3.1.0 false-negative protection ---
+    dict_surfaces = {_norm_surface(s) for s in span_surfaces}
+    protected: dict[tuple[int, int], str] = {}
+    for ent in predict_fn(sent_text):
+        if float(ent.get("score", 0.0)) < PROTECTION_SCORE:
+            continue
+        surface = str(ent.get("surface", ""))
+        norm_surf = _norm_surface(surface)
+        if not norm_surf or norm_surf in dict_surfaces:
+            continue  # already supervised as a dictionary positive
+        if norm_surf in BIOMATERIALS_TERMS or _is_composite(norm_surf):
+            continue  # dictionary term missed by the matcher above
+        if is_solvent_stopword(surface) or norm_surf in _QUANTITY_UNITS:
+            continue  # stopword / hard negative: default 0-targets stay
+        tspan = _char_span_to_token_span(tokens, int(ent["start"]), int(ent["end"]))
+        if tspan is None:
+            continue
+        protected.setdefault(tspan, surface)
+    for (ts, te), surface in sorted(protected.items()):
+        span_starts.append(ts)
+        span_ends.append(te)
+        span_labels.append([])  # explicit hard negative ...
+        span_ignored.append(sorted(ALL_CLASSES))  # ... with zero gradient
+        span_surfaces.append(surface)
+        stats["protected_spans"] += 1
+
+    order = sorted(range(len(span_starts)), key=lambda j: (span_starts[j], span_ends[j]))
+    buckets, byte_ids = token_features(
+        tokens,
+        num_buckets=100_000,
+        max_bytes=pipe_cfg.max_bytes,
+        min_subword=pipe_cfg.min_subword,
+        max_subword=pipe_cfg.max_subword,
+    )
+    return {
+        "id": f"{dataset}:{doc_id}:{sent_i}:0",
+        "dataset": dataset,
+        "text": " ".join(t.text for t in tokens),
+        "char_offset": char_offset,
+        "tokens": [t.text for t in tokens],
+        "token_starts": [t.start for t in tokens],
+        "token_ends": [t.end for t in tokens],
+        "buckets": buckets,
+        "byte_ids": byte_ids,
+        "span_starts": [span_starts[j] for j in order],
+        "span_ends": [span_ends[j] for j in order],
+        "span_labels": [span_labels[j] for j in order],
+        "span_ignored": [span_ignored[j] for j in order],
+        "span_surfaces": [span_surfaces[j] for j in order],
+        "tier_weight": weight,
+        "split": _doc_split(dataset, sent_text, pipe_cfg),
+        "dataset_mask": dmask,
+    }
+
+
 def build_biomaterials_rows(
     texts: Sequence[str],
     predict_fn: Callable[[str], list[dict]] | None,
     pipe_cfg: PipelineConfig | None = None,
     control_texts: Sequence[str] = (),
     max_sentences: int = MAX_SENTENCES,
-    stats_out: dict[str, int] | None = None,
+    per_term_budget: int | None = None,
+    stats_out: dict | None = None,
 ) -> list[dict]:
     """Select dictionary-bearing sentences and build token-direct example rows.
 
@@ -310,6 +402,13 @@ def build_biomaterials_rows(
     non-dictionary predictions become all-class-ignored spans (false-negative
     protection). Raises ``ValueError`` when it is None. Selection funnel
     counters go to ``stats_out`` when given.
+
+    ``per_term_budget=None`` (legacy): source-order first-come selection under
+    ``max_sentences``. ``per_term_budget=N`` (s9): balanced per-term sampling —
+    candidates pool per dictionary term, up to N sentences per term are taken
+    (term-major, source order within a term) under the same global cap; a
+    sentence is selected at most once. Balanced mode additionally records
+    ``per_term_pool`` / ``per_term_selected`` in ``stats_out``.
     """
     if predict_fn is None:
         raise ValueError(
@@ -322,9 +421,7 @@ def build_biomaterials_rows(
     dmask = list(dataset_mask(dataset))
     weight = tier_weight(dataset)
 
-    rows: list[dict] = []
-    seen_norms: set[str] = set()
-    stats = {
+    stats: dict = {
         "sentences_seen": 0,
         "selected": 0,
         "dup_dropped": 0,
@@ -333,13 +430,12 @@ def build_biomaterials_rows(
         "too_long_dropped": 0,
         "protected_spans": 0,
     }
-    for doc_id, raw_text in enumerate(texts):
-        if len(rows) >= max_sentences:
-            break
+    seen_norms: set[str] = set()
+
+    def _screen(raw_text: str):
+        """Eligible sentences of one document: (sent_i, sent, tokens)."""
         doc_text = normalize_unicode(raw_text)
         for sent_i, sent in enumerate(split_sentences(doc_text)):
-            if len(rows) >= max_sentences:
-                break
             tokens = tokenize(sent.text)
             if not tokens:
                 continue
@@ -347,89 +443,107 @@ def build_biomaterials_rows(
             if len(tokens) > pipe_cfg.t_max:
                 stats["too_long_dropped"] += 1
                 continue
-            norm = _norm_surface(sent.text)
-            if norm in seen_norms:
-                stats["dup_dropped"] += 1
-                continue
-            if _near_control(sent.text, controls):
-                stats["control_dropped"] += 1
-                continue
-            matches = _match_terms(tokens)
-            if not matches:
-                stats["no_term_dropped"] += 1
-                continue
-            seen_norms.add(norm)
+            yield sent_i, sent, tokens
 
-            # --- dictionary spans (exact token indices by construction) ---
-            span_starts: list[int] = []
-            span_ends: list[int] = []
-            span_labels: list[list[str]] = []
-            span_ignored: list[list[str]] = []
-            span_surfaces: list[str] = []
-            for ts, te, surf in matches:
-                labels, ignored = _span_classes(surf)
-                span_starts.append(ts)
-                span_ends.append(te)
-                span_labels.append(sorted(labels))
-                span_ignored.append(sorted(ignored))
-                span_surfaces.append(sent.text[tokens[ts].start : tokens[te - 1].end])
-
-            # --- V3.1.0 false-negative protection ---
-            dict_surfaces = {_norm_surface(s) for s in span_surfaces}
-            protected: dict[tuple[int, int], str] = {}
-            for ent in predict_fn(sent.text):
-                if float(ent.get("score", 0.0)) < PROTECTION_SCORE:
+    rows: list[dict] = []
+    if per_term_budget is None:
+        # Legacy: source-order first-come under the global cap.
+        for doc_id, raw_text in enumerate(texts):
+            if len(rows) >= max_sentences:
+                break
+            for sent_i, sent, tokens in _screen(raw_text):
+                if len(rows) >= max_sentences:
+                    break
+                norm = _norm_surface(sent.text)
+                if norm in seen_norms:
+                    stats["dup_dropped"] += 1
                     continue
-                surface = str(ent.get("surface", ""))
-                norm_surf = _norm_surface(surface)
-                if not norm_surf or norm_surf in dict_surfaces:
-                    continue  # already supervised as a dictionary positive
-                if norm_surf in BIOMATERIALS_TERMS or _is_composite(norm_surf):
-                    continue  # dictionary term missed by the matcher above
-                if is_solvent_stopword(surface) or norm_surf in _QUANTITY_UNITS:
-                    continue  # stopword / hard negative: default 0-targets stay
-                tspan = _char_span_to_token_span(tokens, int(ent["start"]), int(ent["end"]))
-                if tspan is None:
+                if _near_control(sent.text, controls):
+                    stats["control_dropped"] += 1
                     continue
-                protected.setdefault(tspan, surface)
-            for (ts, te), surface in sorted(protected.items()):
-                span_starts.append(ts)
-                span_ends.append(te)
-                span_labels.append([])  # explicit hard negative ...
-                span_ignored.append(sorted(ALL_CLASSES))  # ... with zero gradient
-                span_surfaces.append(surface)
-                stats["protected_spans"] += 1
+                matches = _match_terms(tokens)
+                if not matches:
+                    stats["no_term_dropped"] += 1
+                    continue
+                seen_norms.add(norm)
+                rows.append(_build_row(
+                    tokens, matches, sent.text, sent.char_offset + tokens[0].start,
+                    doc_id, sent_i, predict_fn, pipe_cfg, dataset, dmask, weight,
+                    stats,
+                ))
+                stats["selected"] += 1
+    else:
+        # Balanced per-term sampling: pool every eligible sentence under each
+        # dictionary term it contains (composites toward all components), then
+        # take up to ``per_term_budget`` sentences per term under the global cap.
+        candidates: list[dict] = []
+        pools: dict[str, list[int]] = defaultdict(list)
+        for doc_id, raw_text in enumerate(texts):
+            for sent_i, sent, tokens in _screen(raw_text):
+                norm = _norm_surface(sent.text)
+                if norm in seen_norms:
+                    stats["dup_dropped"] += 1
+                    continue
+                if _near_control(sent.text, controls):
+                    stats["control_dropped"] += 1
+                    continue
+                matches = _match_terms(tokens)
+                if not matches:
+                    stats["no_term_dropped"] += 1
+                    continue
+                seen_norms.add(norm)
+                term_keys: set[str] = set()
+                for _ts, _te, surf in matches:
+                    if surf in BIOMATERIALS_TERMS:
+                        term_keys.add(surf)
+                    else:  # composite: counts toward every component term
+                        for part in surf.split("-"):
+                            if part in BIOMATERIALS_TERMS:
+                                term_keys.add(part)
+                ci = len(candidates)
+                candidates.append(
+                    {
+                        "doc_id": doc_id,
+                        "sent_i": sent_i,
+                        "text": sent.text,
+                        "char_offset": sent.char_offset + tokens[0].start,
+                        "term_keys": term_keys,
+                    }
+                )
+                for tk in term_keys:
+                    pools[tk].append(ci)
+        stats["per_term_pool"] = {tk: len(ix) for tk, ix in sorted(pools.items())}
 
-            order = sorted(range(len(span_starts)), key=lambda j: (span_starts[j], span_ends[j]))
-            buckets, byte_ids = token_features(
-                tokens,
-                num_buckets=100_000,
-                max_bytes=pipe_cfg.max_bytes,
-                min_subword=pipe_cfg.min_subword,
-                max_subword=pipe_cfg.max_subword,
-            )
-            rows.append(
-                {
-                    "id": f"{dataset}:{doc_id}:{sent_i}:0",
-                    "dataset": dataset,
-                    "text": " ".join(t.text for t in tokens),
-                    "char_offset": sent.char_offset + tokens[0].start,
-                    "tokens": [t.text for t in tokens],
-                    "token_starts": [t.start for t in tokens],
-                    "token_ends": [t.end for t in tokens],
-                    "buckets": buckets,
-                    "byte_ids": byte_ids,
-                    "span_starts": [span_starts[j] for j in order],
-                    "span_ends": [span_ends[j] for j in order],
-                    "span_labels": [span_labels[j] for j in order],
-                    "span_ignored": [span_ignored[j] for j in order],
-                    "span_surfaces": [span_surfaces[j] for j in order],
-                    "tier_weight": weight,
-                    "split": _doc_split(dataset, sent.text, pipe_cfg),
-                    "dataset_mask": dmask,
-                }
-            )
+        selected: list[int] = []
+        chosen: set[int] = set()
+        for term in BIOMATERIALS_TERMS:
+            if len(selected) >= max_sentences:
+                break
+            taken = 0
+            for ci in pools.get(term, ()):
+                if len(selected) >= max_sentences or taken >= per_term_budget:
+                    break
+                if ci in chosen:
+                    continue
+                chosen.add(ci)
+                selected.append(ci)
+                taken += 1
+        per_term_selected: dict[str, int] = defaultdict(int)
+        for ci in selected:
+            for tk in candidates[ci]["term_keys"]:
+                per_term_selected[tk] += 1
+        stats["per_term_selected"] = dict(sorted(per_term_selected.items()))
+
+        for ci in selected:
+            cand = candidates[ci]
+            tokens = tokenize(cand["text"])
+            rows.append(_build_row(
+                tokens, _match_terms(tokens), cand["text"], cand["char_offset"],
+                cand["doc_id"], cand["sent_i"], predict_fn, pipe_cfg, dataset,
+                dmask, weight, stats,
+            ))
             stats["selected"] += 1
+
     if stats_out is not None:
         stats_out.update(stats)
     return rows

@@ -1,8 +1,10 @@
 """Unit tests: calibration against a stub model with separable logits."""
 
+import numpy as np
 import pytest
 import torch
 
+from chemmind import calibration
 from chemmind.calibration import calibrate
 from chemmind.config import ModelConfig
 from chemmind.model.network import SpanOutput
@@ -72,3 +74,88 @@ def test_calibration_recovers_perfect_f1_on_separable_logits():
     # NLL is computed at the calibrated temperature (regression: was always None)
     assert isinstance(result["metrics"]["nll"], float)
     assert result["metrics"]["nll"] >= 0.0
+
+
+# --- s9: rare-class tau guard --------------------------------------------------
+
+
+def _fake_result_fn(recall_ok_below, f1_fn):
+    """``_result_at`` stub keyed on the probed tau[0] (class ORGANIC)."""
+    def _fake(batches, temperature, tau, l_max):
+        t = float(tau[0])
+        return {
+            "per_class": {
+                "ORGANIC": {
+                    "f1": f1_fn(t),
+                    "recall": 0.40 if t <= recall_ok_below else 0.05,
+                }
+            },
+            "macro_f1": 0.0,
+        }
+    return _fake
+
+
+def test_class_val_positives_counts_supervised_rows_only():
+    batches = [
+        {
+            "class_mask": np.array([[1.0, 0, 0, 0], [0.0, 0, 0, 0]]),
+            "golds": [
+                frozenset({(0, 1, "ORGANIC"), (2, 3, "ORGANIC")}),
+                frozenset({(0, 1, "ORGANIC")}),  # mask 0 -> skipped
+            ],
+        }
+    ]
+    assert calibration._class_val_positives(batches, 0) == 2
+
+
+def test_best_tau_rare_capped_and_recall_floor(monkeypatch):
+    grid = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
+    # F1 peaks at the extreme 0.9, but recall >= 0.25 only up to 0.5.
+    monkeypatch.setattr(
+        calibration, "_result_at",
+        _fake_result_fn(0.5, lambda t: 0.20 + 0.10 * t if t <= 0.5 else 0.10 + 0.90 * t),
+    )
+    monkeypatch.setattr(calibration, "_class_val_positives", lambda b, c: 50)
+    tau = np.full(4, 0.5, dtype=np.float32)
+    sel = calibration._best_tau_for_class([], np.ones(4), 0, grid, 8, tau)
+    # rare (50 < 100): cap 0.65 excludes 0.7/0.9; feasible (recall >= 0.25)
+    # = {0.1, 0.3, 0.5}; best F1 among them -> 0.5
+    assert sel == 0.5
+
+
+def test_best_tau_rare_without_feasible_candidates_uses_cap(monkeypatch):
+    grid = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
+    monkeypatch.setattr(
+        calibration, "_result_at",
+        _fake_result_fn(0.0, lambda t: 0.20 + 0.10 * t),  # recall 0.05 everywhere
+    )
+    monkeypatch.setattr(calibration, "_class_val_positives", lambda b, c: 99)
+    tau = np.full(4, 0.5, dtype=np.float32)
+    sel = calibration._best_tau_for_class([], np.ones(4), 0, grid, 8, tau)
+    # no candidate reaches the recall floor -> best F1 under the 0.65 cap
+    assert sel == 0.5
+
+
+def test_best_tau_non_rare_unrestricted(monkeypatch):
+    grid = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
+    monkeypatch.setattr(
+        calibration, "_result_at",
+        _fake_result_fn(0.5, lambda t: 0.20 + 0.10 * t if t <= 0.5 else 0.10 + 0.90 * t),
+    )
+    monkeypatch.setattr(calibration, "_class_val_positives", lambda b, c: 500)
+    tau = np.full(4, 0.5, dtype=np.float32)
+    sel = calibration._best_tau_for_class([], np.ones(4), 0, grid, 8, tau)
+    # not rare: no cap, no floor -> global F1 max at 0.9
+    assert sel == 0.9
+
+
+def test_best_tau_ties_resolve_to_lower_tau(monkeypatch):
+    grid = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
+    monkeypatch.setattr(
+        calibration, "_result_at",
+        _fake_result_fn(0.5, lambda t: 0.30),  # flat F1
+    )
+    monkeypatch.setattr(calibration, "_class_val_positives", lambda b, c: 50)
+    tau = np.full(4, 0.5, dtype=np.float32)
+    sel = calibration._best_tau_for_class([], np.ones(4), 0, grid, 8, tau)
+    assert sel == 0.1  # first maximum in ascending grid order
