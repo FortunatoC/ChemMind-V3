@@ -102,7 +102,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
 
     payload = json.dumps(
         {
-            "schema": 6,
+            "schema": 7,
             "pipe_cfg": pipe_cfg.to_dict(),
             "sources": [
                 {"dataset": s.dataset, "fmt": s.fmt, "path": s.path, "hf_repo": s.hf_repo}
@@ -114,7 +114,7 @@ def snapshot_name(pipe_cfg: PipelineConfig, sources: Sequence[SourceSpec],
     )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:6]
     day = datetime.date.today().strftime("%Y.%m.%d")
-    return f"s6_{day}_{digest}"
+    return f"s7_{day}_{digest}"
 
 
 def _doc_split(dataset: str, text: str, pipe_cfg: PipelineConfig) -> str:
@@ -510,7 +510,7 @@ def ingest(
     atomic_write_json(conflicts, out_dir / "conflicts.json")
     atomic_write_json(
         {
-            "schema": 6,
+            "schema": 7,
             "pipe_cfg": pipe_cfg.to_dict(),
             "n_docs_in": n_docs_in,
             "n_docs_kept": len(kept),

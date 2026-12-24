@@ -1,8 +1,9 @@
-"""Unit tests: Weak-Bridge Promoter (V3.1 / schema s5).
+"""Unit tests: Weak-Bridge Promoter (V3.1+ / schema s7).
 
-Covers the deterministic classifier, the train-only promotion invariant
-(val/test byte-identical, no input mutation), the dataset_mask lift, and the
-before/after span-class counter.
+Covers the deterministic classifier (incl. the metal / -platin guard), the
+train-only promotion invariant (val/test byte-identical, no input mutation),
+the explicit-negative supervision of mutually exclusive classes, the
+dataset_mask lift to all-four-active, and the before/after span-class counter.
 """
 
 import pytest
@@ -147,8 +148,9 @@ def test_inorganic_promotion_train_only():
     assert new is not row  # copy, original not mutated
     assert row["span_labels"] == original_labels  # input untouched
     assert new["span_labels"] == [["CHEM_OR_MAT", "INORGANIC"]]
-    assert set(new["span_ignored"][0]) == {"ORGANIC", "POLYMER"}
-    assert new["dataset_mask"] == [1, 1, 0, 1]  # POLYMER stays masked
+    # s7: ORGANIC/POLYMER are explicit 0-negatives, NOT ignored.
+    assert new["span_ignored"][0] == []
+    assert new["dataset_mask"] == [1, 1, 1, 1]  # all four classes active
     assert stats["wb_inorganic_promoted"] == 1
     assert stats["wb_chem_or_mat_spans"] == 1
 
@@ -158,9 +160,46 @@ def test_organic_promotion_train_only():
     out, stats = apply_weak_bridge([row])
     new = out[0]
     assert new["span_labels"] == [["CHEM_OR_MAT", "ORGANIC"]]
-    assert set(new["span_ignored"][0]) == {"INORGANIC", "POLYMER"}
-    assert new["dataset_mask"] == [1, 1, 0, 1]
+    # s7: INORGANIC/POLYMER are explicit 0-negatives, NOT ignored (this is the
+    # fix that stops INORGANIC firing on organic drugs like doxorubicin).
+    assert new["span_ignored"][0] == []
+    assert new["dataset_mask"] == [1, 1, 1, 1]
     assert stats["wb_organic_promoted"] == 1
+
+
+def test_organic_promotion_supervises_exclusive_negatives():
+    """s7 core fix: an ORGANIC-promoted span teaches INORGANIC=0 and POLYMER=0
+    as supervised negatives (dataset_mask active, class NOT in span_ignored)."""
+    row = _row("bc5cdr", "train", ["doxorubicin"], [["CHEM_OR_MAT"]])
+    out, _ = apply_weak_bridge([row])
+    new = out[0]
+    assert new["dataset_mask"] == [1, 1, 1, 1]
+    assert "INORGANIC" not in new["span_ignored"][0]
+    assert "POLYMER" not in new["span_ignored"][0]
+    assert "ORGANIC" in new["span_labels"][0]
+
+
+def test_inorganic_promotion_supervises_exclusive_negatives():
+    """s7 core fix: an INORGANIC-promoted span teaches ORGANIC=0 and POLYMER=0."""
+    row = _row("matscholar", "train", ["Fe3O4"], [["CHEM_OR_MAT"]])
+    out, _ = apply_weak_bridge([row])
+    new = out[0]
+    assert new["dataset_mask"] == [1, 1, 1, 1]
+    assert "ORGANIC" not in new["span_ignored"][0]
+    assert "POLYMER" not in new["span_ignored"][0]
+    assert "INORGANIC" in new["span_labels"][0]
+
+
+@pytest.mark.parametrize(
+    "surface",
+    ["cisplatin", "carboplatin", "oxaliplatin", "platinol", "satraplatin",
+     "Fe3O4", "TiO2", "Ti-6Al-4V", "magnetite", "zinc oxide"],
+)
+def test_metal_bearing_surfaces_never_organic(surface):
+    """Guard: metal / platinum compounds never classify ORGANIC, so the s7
+    explicit INORGANIC=0-on-ORGANIC rule can never mark a metal as non-inorganic."""
+    assert classify_span(surface, "bc5cdr") != "organic"
+    assert classify_span(surface, "matscholar") != "organic"
 
 
 def test_ambiguous_span_gets_ignored_not_promoted():
@@ -169,7 +208,7 @@ def test_ambiguous_span_gets_ignored_not_promoted():
     new = out[0]
     assert new["span_labels"] == [["CHEM_OR_MAT"]]  # stays CHEM_OR_MAT only
     assert set(new["span_ignored"][0]) == {"ORGANIC", "INORGANIC"}
-    assert new["dataset_mask"] == [1, 1, 0, 1]
+    assert new["dataset_mask"] == [1, 1, 1, 1]  # all four active; ORGANIC/INORGANIC ignored per-span
     assert stats["wb_ambiguous"] == 1
 
 

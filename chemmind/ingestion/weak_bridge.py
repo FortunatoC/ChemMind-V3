@@ -9,23 +9,26 @@ Rules (applied to gold ``CHEM_OR_MAT`` spans of :data:`WEAK_BRIDGE_DATASETS`):
 
 * **INORGANIC** — span is a metal / oxide / nitride / carbide / phosphate /
   sulfate / alloy formula (or a curated inorganic substance) with **no C-H
-  organic skeleton** -> ``INORGANIC=1, CHEM_OR_MAT=1``, ``span_ignored`` on
-  ``ORGANIC, POLYMER``.  Examples: TiO2, ZnO, Fe3O4, SiO2, Al2O3, YSZ, Pt, Au,
+  organic skeleton** -> ``INORGANIC=1, CHEM_OR_MAT=1`` with the mutually
+  exclusive classes taught as explicit negatives ``ORGANIC=0, POLYMER=0``
+  (NOT ignored).  Examples: TiO2, ZnO, Fe3O4, SiO2, Al2O3, YSZ, Pt, Au,
   Ti-6Al-4V, calcium phosphate, hydroxyapatite, graphene oxide, cisplatin.
 * **ORGANIC** — span is a certain organic molecule from ``chemu`` / ``bc5cdr``
   (no solvent / inorganic / metal / ion), recognisable by organic IUPAC-style
   nomenclature / suffixes or a non-polymeric C-H formula -> ``ORGANIC=1,
-  CHEM_OR_MAT=1``, ``span_ignored`` on ``INORGANIC, POLYMER``.  Examples:
-  curcumin, doxorubicin.
+  CHEM_OR_MAT=1`` with explicit negatives ``INORGANIC=0, POLYMER=0`` (NOT
+  ignored — this is what stops INORGANIC firing on organics like doxorubicin).
+  Examples: curcumin, doxorubicin.
 * **Ambiguous** — matches neither rule with high confidence -> stays
   ``CHEM_OR_MAT=1`` only, with ``span_ignored`` on ``ORGANIC`` and
   ``INORGANIC`` so it can never produce a false-negative gradient.
 
 The promoted classes are only learned because ``apply_weak_bridge`` also lifts
-the row ``dataset_mask`` to ``(ORGANIC=1, INORGANIC=1, POLYMER=0, CHEM_OR_MAT=1)``
+the row ``dataset_mask`` to ``(ORGANIC=1, INORGANIC=1, POLYMER=1, CHEM_OR_MAT=1)``
 for the affected TRAIN rows (``class_mask`` would otherwise zero the new
-positives in ``masked_focal_loss``).  POLYMER stays masked: this promoter never
-supervises it (polymerabstracts owns POLYMER).
+positives in ``masked_focal_loss``).  With all four classes active, a promoted
+span supervises its mutually exclusive classes as explicit ``0`` targets rather
+than ignoring them; polymerabstracts still owns the positive POLYMER signal.
 """
 
 from __future__ import annotations
@@ -44,7 +47,10 @@ WEAK_BRIDGE_DATASETS: frozenset[str] = frozenset(
 ORGANIC_SOURCES: frozenset[str] = frozenset({"chemu", "bc5cdr"})
 
 # dataset_mask after promotion: ORGANIC, INORGANIC, POLYMER, CHEM_OR_MAT.
-_PROMOTED_MASK: tuple[int, int, int, int] = (1, 1, 0, 1)
+# All four active so a promoted span can teach its mutually exclusive classes
+# as explicit 0-negatives (s7): ORGANIC-promoted -> INORGANIC=0/POLYMER=0,
+# INORGANIC-promoted -> ORGANIC=0/POLYMER=0, instead of ignoring them.
+_PROMOTED_MASK: tuple[int, int, int, int] = (1, 1, 1, 1)
 
 # --- metal / metalloid element names (lowercase) used by the formula rule ---
 _METALS = frozenset(
@@ -202,6 +208,9 @@ def _inorganic_evidence(surface: str) -> bool:
         or any(w in _METALS for w in re.findall(r"[a-z]+", surface.lower()))
         or _is_inorganic_formula(surface)
         or _is_alloy(surface)
+        # platinum drugs / complexes (cisplatin, carboplatin, -platin, platinol):
+        # a metal-bearing surface must never reach the ORGANIC rule.
+        or "platin" in surface.lower()
     )
 
 
@@ -282,14 +291,19 @@ def apply_weak_bridge(rows: list[dict]) -> tuple[list[dict], dict]:
             verdict = classify_span(surface, dataset)
             ign = set(ignored[j]) if j < len(ignored) else set()
             if verdict == "inorganic":
+                # INORGANIC=1, CHEM_OR_MAT=1; ORGANIC/POLYMER stay supervised as
+                # explicit 0-negatives (NOT ignored) so inorganics are learned as
+                # neither organic nor polymer.
                 lab = sorted(set(lab) | {"CHEM_OR_MAT", "INORGANIC"})
-                ign |= {"ORGANIC", "POLYMER"}
                 stats["wb_inorganic_promoted"] += 1
             elif verdict == "organic":
+                # ORGANIC=1, CHEM_OR_MAT=1; INORGANIC/POLYMER stay supervised as
+                # explicit 0-negatives (NOT ignored) — stops INORGANIC firing on
+                # organic drugs (doxorubicin) instead of ignoring the negative.
                 lab = sorted(set(lab) | {"CHEM_OR_MAT", "ORGANIC"})
-                ign |= {"INORGANIC", "POLYMER"}
                 stats["wb_organic_promoted"] += 1
             else:
+                # Ambiguous: never supervise ORGANIC/INORGANIC in either direction.
                 ign |= {"ORGANIC", "INORGANIC"}
                 stats["wb_ambiguous"] += 1
             # a positively-supervised class is never ignored
@@ -301,9 +315,9 @@ def apply_weak_bridge(rows: list[dict]) -> tuple[list[dict], dict]:
             row = dict(row)
             row["span_labels"] = labels
             row["span_ignored"] = ignored
-            # OR-semantics: ensure ORGANIC/INORGANIC are supervised on lifted
-            # rows; never newly mask a class the dataset already supervised
-            # (weak-bridge sources are (0,0,0,1) -> (1,1,0,1); POLYMER stays 0).
+            # OR-semantics: activate all four classes on lifted rows so a promoted
+            # span teaches its exclusive classes as 0-negatives (weak-bridge
+            # sources are (0,0,0,1) -> (1,1,1,1)).
             old = list(row.get("dataset_mask") or [0, 0, 0, 1])
             row["dataset_mask"] = [a | b for a, b in zip(old, _PROMOTED_MASK)]
         out_rows.append(row)
