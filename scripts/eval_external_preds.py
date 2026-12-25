@@ -90,6 +90,109 @@ def _build(id_list: list[str], golden: dict, preds: dict):
     return pred_sets, gold_sets, masks
 
 
+def _build_mapped(id_list: list[str], golden: dict, preds: dict):
+    """Like :func:`_build`, but on datasets that supervise only ``CHEM_OR_MAT``
+    (mask ``0,0,0,1``) every predicted chemical/material class is remapped to
+    ``CHEM_OR_MAT``. A zero-shot LLM tagging ``TiO2`` as ``INORGANIC`` is then
+    credited for the CHEM_OR_MAT entity instead of being charged a false
+    negative on the umbrella class.
+    """
+    pred_sets, gold_sets, masks = [], [], []
+    for gid in id_list:
+        g = golden[gid]
+        mask = dataset_mask(g["dataset"])
+        only_com = tuple(mask) == (0, 0, 0, 1)
+        gold = frozenset(
+            (s["start"], s["end"], lbl)
+            for s in g.get("gold_spans", []) for lbl in s.get("labels", [])
+        )
+        pred = frozenset(
+            (e["start"], e["end"], "CHEM_OR_MAT" if only_com else _pred_label(e))
+            for e in _pred_list(preds[gid]) if _pred_label(e) is not None
+        )
+        pred_sets.append(pred)
+        gold_sets.append(gold)
+        masks.append(np.asarray(mask, dtype=np.float32))
+    return pred_sets, gold_sets, masks
+
+
+def _build_agnostic(id_list: list[str], golden: dict, preds: dict):
+    """Class-agnostic span sets: ``(start, end)`` token pairs, label ignored.
+
+    Gold keeps only spans carrying at least one class label (the entities);
+    predictions contribute their boundaries whatever the label, so a zero-shot
+    LLM whose label vocabulary does not match ChemMind's is still scored on
+    span localisation alone.
+    """
+    pred_ca, gold_ca = [], []
+    for gid in id_list:
+        g = golden[gid]
+        gold = frozenset(
+            (s["start"], s["end"])
+            for s in g.get("gold_spans", []) if s.get("labels")
+        )
+        pred = frozenset((e["start"], e["end"]) for e in _pred_list(preds[gid]))
+        gold_ca.append(gold)
+        pred_ca.append(pred)
+    return pred_ca, gold_ca
+
+
+def _span_f1_agnostic(pred_ca: list, gold_ca: list) -> dict:
+    """Exact ``(start, end)`` boundary P/R/F1, class-agnostic."""
+    tp = fp = fn = 0
+    for pred, gold in zip(pred_ca, gold_ca):
+        tp += len(pred & gold)
+        fp += len(pred - gold)
+        fn += len(gold - pred)
+    precision = tp / (tp + fp) if (tp + fp) else 0.0
+    recall = tp / (tp + fn) if (tp + fn) else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) else 0.0
+    return {"precision": precision, "recall": recall, "f1": f1,
+            "tp": tp, "fp": fp, "fn": fn}
+
+
+def _span_f1_agnostic_relaxed(pred_ca: list, gold_ca: list) -> dict:
+    """Relaxed (token-overlap) class-agnostic P/R/F1.
+
+    A predicted span is a true positive when it shares at least one token with
+    a gold span (greedy one-to-one matching), rather than requiring exact
+    ``(start, end)`` boundaries — this credits near-miss localisations.
+    """
+    tp = n_pred = n_gold = 0
+    for pred, gold in zip(pred_ca, gold_ca):
+        n_pred += len(pred)
+        n_gold += len(gold)
+        pred_list = sorted(pred)
+        used = [False] * len(pred_list)
+        for g in sorted(gold):
+            gs, ge = g
+            for i, (ps, pe) in enumerate(pred_list):
+                if used[i]:
+                    continue
+                if ps < ge and gs < pe:  # token overlap
+                    used[i] = True
+                    tp += 1
+                    break
+    precision = tp / n_pred if n_pred else 0.0
+    recall = tp / n_gold if n_gold else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) else 0.0
+    return {"precision": precision, "recall": recall, "f1": f1,
+            "tp": tp, "fp": n_pred - tp, "fn": n_gold - tp}
+
+
+def _score(id_list: list[str], golden: dict, preds: dict) -> dict:
+    """Per-class span F1 + macro-F1 + class-agnostic (strict & relaxed) +
+    CHEM_OR_MAT-mapped scoring for a set of ids."""
+    pred_sets, gold_sets, masks = _build(id_list, golden, preds)
+    pred_ca, gold_ca = _build_agnostic(id_list, golden, preds)
+    sf1 = span_f1(pred_sets, gold_sets, masks)
+    mapped = span_f1(*_build_mapped(id_list, golden, preds))
+    return {**sf1,
+            "class_agnostic": _span_f1_agnostic(pred_ca, gold_ca),
+            "class_agnostic_relaxed": _span_f1_agnostic_relaxed(pred_ca, gold_ca),
+            "mapped": mapped}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="eval_external_preds")
     parser.add_argument("--golden", default=str(GOLDEN_DEFAULT),
@@ -118,14 +221,12 @@ def main(argv: list[str] | None = None) -> int:
     if not ids:
         raise SystemExit("error: no overlapping ids between golden sample and predictions")
 
-    pred_sets, gold_sets, masks = _build(ids, golden, preds)
-    overall = span_f1(pred_sets, gold_sets, masks)
+    overall = _score(ids, golden, preds)
 
     # original5 = aggregate over entries that are not the silver biomaterials set.
     o5_ids = [gid for gid in ids if golden[gid]["dataset"] != "biomaterials"]
     if o5_ids and len(o5_ids) != len(ids):
-        p5, g5, m5 = _build(o5_ids, golden, preds)
-        original5 = span_f1(p5, g5, m5)
+        original5 = _score(o5_ids, golden, preds)
     else:
         original5 = overall  # golden sample is pure original5 (no biomaterials)
 
@@ -134,8 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         by_ds[golden[gid]["dataset"]].append(gid)
     per_dataset = {}
     for ds, ds_ids in sorted(by_ds.items()):
-        pd_, gd_, md_ = _build(ds_ids, golden, preds)
-        per_dataset[ds] = span_f1(pd_, gd_, md_)
+        per_dataset[ds] = _score(ds_ids, golden, preds)
 
     row = {
         "name": args.name,

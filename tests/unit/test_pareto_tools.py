@@ -71,8 +71,36 @@ def test_eval_external_preds_perfect_chem_or_mat(tmp_path):
     assert result["name"] == "test-model"
     assert result["n_examples"] == 1
     assert result["quality"]["overall"]["per_class"]["CHEM_OR_MAT"]["f1"] == pytest.approx(1.0)
+    # class-agnostic span F1 is also reported (perfect boundary match -> 1.0).
+    assert result["quality"]["overall"]["class_agnostic"]["f1"] == pytest.approx(1.0)
     # golden sample has no biomaterials -> original5 aggregate == overall.
     assert result["quality"]["original5"]["macro_f1"] == pytest.approx(
         result["quality"]["overall"]["macro_f1"])
     assert result["declared"]["latency_ms"] == 5
     assert result["declared"]["params_m"] == 110
+
+
+def test_eval_external_preds_class_agnostic_ignores_label(tmp_path):
+    """A wrong-label prediction still scores class-agnostic F1=1.0 (the boundary
+    is right) while the gold class's per-class F1 stays 0 — the fair metric for
+    zero-shot LLMs whose label vocabulary differs from ChemMind's."""
+    golden = tmp_path / "golden.jsonl"
+    golden.write_text(json.dumps(
+        {"id": "g1", "dataset": "bc5cdr", "tokens": ["aspirin", "is", "safe"],
+         "gold_spans": [{"start": 0, "end": 1, "labels": ["CHEM_OR_MAT"],
+                         "surface": "aspirin", "ignored": []}]}), encoding="utf-8")
+    preds = tmp_path / "preds.jsonl"
+    preds.write_text(json.dumps(
+        {"id": "g1", "predictions": [{"start": 0, "end": 1, "label": "ORGANIC"}]}),
+        encoding="utf-8")
+    out = tmp_path / "out.json"
+
+    rc = eval_external_preds.main([
+        "--golden", str(golden), "--preds", str(preds), "--name", "mismatch",
+        "--out", str(out),
+    ])
+    assert rc == 0
+
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["quality"]["overall"]["per_class"]["CHEM_OR_MAT"]["f1"] == pytest.approx(0.0)
+    assert result["quality"]["overall"]["class_agnostic"]["f1"] == pytest.approx(1.0)
