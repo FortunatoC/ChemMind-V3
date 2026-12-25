@@ -1,0 +1,191 @@
+{
+  "generated": "2026-12-25T13:11:37",
+  "device": "cpu",
+  "snapshot": "data/processed/s11_2026.12.25_45e86d",
+  "internal_measured": [
+    {
+      "release": "v3.0.0+d20261223.01",
+      "short": "V3.0.0",
+      "original5_f1": 0.4905144337527757,
+      "overall_f1": 0.39422369356303466,
+      "chem_or_mat": {
+        "bc5cdr": 0.15111111111111114,
+        "chemu": 0.7822364901016587,
+        "matscholar": 0.7185741088180112,
+        "sofc-exp": 0.10843373493975904
+      },
+      "org_strict": 0.16666666666666666,
+      "org_lenient": 0.2206896551724138,
+      "latency_p50_ms": 14.684421999845654,
+      "latency_p95_ms": 130.00320955025018,
+      "throughput_sps": 66.76,
+      "throughput_dps": 8.34,
+      "n_params": 16460805,
+      "model_pt_mb": 65.87,
+      "peak_rss_mb": 2866.5,
+      "local_eur_per_100k": 0.035,
+      "llm_api_eur_per_100k": 40.0,
+      "git_commit": "733dc3f71255b0c08aa851ab91d007efbe74d50a",
+      "release_commit": null
+    },
+    {
+      "release": "v3.1.0+d20261224.01",
+      "short": "V3.1.0",
+      "original5_f1": 0.5029107169117257,
+      "overall_f1": 0.4309809051644439,
+      "chem_or_mat": {
+        "bc5cdr": 0.8494897959183674,
+        "chemu": 0.7827510917030568,
+        "matscholar": 0.6777020447906523,
+        "sofc-exp": 0.44171779141104295
+      },
+      "org_strict": 0.2204724409448819,
+      "org_lenient": 0.2666666666666666,
+      "latency_p50_ms": 15.456610499313683,
+      "latency_p95_ms": 146.9950743503432,
+      "throughput_sps": 61.32,
+      "throughput_dps": 7.66,
+      "n_params": 16460805,
+      "model_pt_mb": 65.87,
+      "peak_rss_mb": 3016.8,
+      "local_eur_per_100k": 0.038,
+      "llm_api_eur_per_100k": 40.0,
+      "git_commit": "5c1f3bd868e8d083b8904e6e10f92c1c9aba9b15",
+      "release_commit": null
+    },
+    {
+      "release": "v3.2.0+d20261224.01",
+      "short": "V3.2.0",
+      "original5_f1": 0.49681480318282106,
+      "overall_f1": 0.6769492602399407,
+      "chem_or_mat": {
+        "bc5cdr": 0.8421052631578947,
+        "chemu": 0.7752808988764045,
+        "matscholar": 0.7179946284691137,
+        "sofc-exp": 0.4406779661016949
+      },
+      "org_strict": 0.15254237288135594,
+      "org_lenient": 0.1782178217821782,
+      "latency_p50_ms": 15.486240499740234,
+      "latency_p95_ms": 152.39452465048086,
+      "throughput_sps": 59.82,
+      "throughput_dps": 7.48,
+      "n_params": 16460805,
+      "model_pt_mb": 65.87,
+      "peak_rss_mb": 3016.8,
+      "local_eur_per_100k": 0.039,
+      "llm_api_eur_per_100k": 40.0,
+      "git_commit": "d38cb42787e8b855fe8369f92ca8b61759e7c361",
+      "release_commit": null
+    },
+    {
+      "release": "v3.3.0+d20261225.01",
+      "short": "V3.3.0",
+      "original5_f1": 0.5304847990572754,
+      "overall_f1": 0.7827554896945554,
+      "chem_or_mat": {
+        "bc5cdr": 0.8600508905852416,
+        "chemu": 0.7690721649484537,
+        "matscholar": 0.70064874884152,
+        "sofc-exp": 0.4912280701754386
+      },
+      "org_strict": 0.3464566929133858,
+      "org_lenient": 0.39999999999999997,
+      "latency_p50_ms": 8.959098000559607,
+      "latency_p95_ms": 146.31098234967791,
+      "throughput_sps": 75.59,
+      "throughput_dps": 9.45,
+      "n_params": 16460805,
+      "model_pt_mb": 65.87,
+      "peak_rss_mb": 3016.8,
+      "local_eur_per_100k": 0.031,
+      "llm_api_eur_per_100k": 40.0,
+      "git_commit": "bc0a821fdd7f351637ca6f8c288bede4ec523bff",
+      "release_commit": "00f61d355bcb191a4f380d7793cb7160d194a6dd"
+    }
+  ],
+  "external_literature": [
+    {
+      "name": "PubMedBERT",
+      "params_m": 110,
+      "size_mb": 440,
+      "dataset": "BC5CDR (chemical)",
+      "metric": "F1",
+      "value": "92.5–93.3",
+      "task": "single-task chemical NER",
+      "ref": "PubMedBERT (Alsaied/Yu et al., 2020) + BioBERT lineage"
+    },
+    {
+      "name": "BioBERT",
+      "params_m": 110,
+      "size_mb": 440,
+      "dataset": "BC5CDR / ChEMU",
+      "metric": "F1",
+      "value": "88.9–95.8",
+      "task": "single-task biomedical NER (+CRF/BANNER)",
+      "ref": "BioBERT (Lee et al., 2019); BANNER-CRF ChEMU line"
+    },
+    {
+      "name": "MaterialsBERT",
+      "params_m": 110,
+      "size_mb": 440,
+      "dataset": "PolymerAbstracts",
+      "metric": "overall F1",
+      "value": "66.4",
+      "task": "single-task polymer NER",
+      "ref": "MaterialsBERT (2021) polymer corpus pretraining"
+    },
+    {
+      "name": "MatSciBERT / MatScholar BiLSTM-CRF",
+      "params_m": 110,
+      "size_mb": 440,
+      "dataset": "MatScholar",
+      "metric": "F1",
+      "value": "87.0–89.6",
+      "task": "single-task materials NER",
+      "ref": "MatSciBERT (2021); MatScholar BiLSTM-CRF baselines"
+    },
+    {
+      "name": "2026 LLMs (zero/few-shot)",
+      "params_m": null,
+      "size_mb": null,
+      "dataset": "BC5CDR",
+      "metric": "F1",
+      "value": "26–65",
+      "task": "prompted extraction, ~0.5–3 s/call, API cost",
+      "ref": "GPT/Claude/Llama-class prompted NER, 2025–2026 evals"
+    }
+  ],
+  "pareto": {
+    "V3.0.0": {
+      "efficient": false,
+      "dominated_by": [
+        "V3.3.0"
+      ]
+    },
+    "V3.1.0": {
+      "efficient": false,
+      "dominated_by": [
+        "V3.3.0"
+      ]
+    },
+    "V3.2.0": {
+      "efficient": false,
+      "dominated_by": [
+        "V3.1.0",
+        "V3.3.0"
+      ]
+    },
+    "V3.3.0": {
+      "efficient": true,
+      "dominated_by": []
+    }
+  },
+  "cost_assumptions": {
+    "sentences_per_abstract": 8,
+    "kwh_price_eur": 0.3,
+    "cpu_power_w": 35.0,
+    "llm_api_eur_per_1m_tokens": 1.0,
+    "avg_tokens_per_sentence": 50
+  }
+}

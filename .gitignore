@@ -11,7 +11,9 @@ __pycache__/
 .mypy_cache/
 
 # Data / runs / releases (large, machine-local; uv.lock IS tracked)
-data/
+# Exception: curated benchmark samples are small, deterministic reference datasets.
+data/*
+!data/benchmarks/
 runs/
 artifacts/
 
