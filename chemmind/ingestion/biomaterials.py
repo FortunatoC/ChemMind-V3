@@ -588,7 +588,17 @@ def build_biomaterials_rows(
 
         selected: list[int] = []
         chosen: set[int] = set()
-        for term in BIOMATERIALS_TERMS:
+        # s11b: rarest-pool-first (ORGANIC/bioactive priority; term name breaks
+        # pool-size ties deterministically) — rare terms, above all the ORGANIC
+        # bioactives, are sampled before common terms saturate the budget.
+        for term in sorted(
+            pools,
+            key=lambda t: (
+                len(pools[t]),
+                0 if "ORGANIC" in BIOMATERIALS_TERMS[t][0] else 1,
+                t,
+            ),
+        ):
             if len(selected) >= max_sentences:
                 break
             taken = 0

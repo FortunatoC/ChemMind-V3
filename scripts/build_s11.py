@@ -38,7 +38,7 @@ from chemmind.taxonomy import CLASSES
 S10 = REPO / "data/processed/s10_2026.12.24_fa11fa"
 ORIGINAL5 = ["bc5cdr", "chemu", "matscholar", "polymerabstracts", "sofc-exp"]
 PER_TERM_BUDGET = 70
-GLOBAL_CAP = 3500
+GLOBAL_CAP = 4500
 
 # s11 dictionary additions (provenance; mirrored in chemmind/ingestion/biomaterials.py)
 S11_CERAMIC = ["go", "mwcnts", "mwcnt", "swcnts", "swcnt", "carbon nanotubes"]
@@ -80,8 +80,8 @@ for ds in ORIGINAL5:
 # 2) biomaterials: balanced per-term rebuild with the s11 dictionary expansion
 #    (V3.2.0 release as the false-negative protection predictor).
 from chemmind.ingestion.biomaterials import (
-    BIOMATERIALS_DATASET, HF_REPO, build_biomaterials_rows, load_control_texts,
-    load_hf_texts, make_release_predictor,
+    BIOMATERIALS_DATASET, HF_REPO, _norm_surface, build_biomaterials_rows,
+    load_control_texts, load_hf_texts, make_release_predictor,
 )
 
 texts = load_hf_texts(HF_REPO)
@@ -157,4 +157,30 @@ print(f"[class_weight] train span counts: "
       f"{ {cls: train_totals.get(cls, 0) for cls in CLASSES} }", flush=True)
 print(f"[class_weight] suggestion (inv-sqrt, mean 1, clamp [0.5, 2.0]): "
       f"{','.join(str(w) for w in class_weight)}", flush=True)
+
+# s11b: per-split positive-span totals + bioactive positive counts (verification).
+split_totals: dict[str, Counter] = {s: Counter() for s in ("train", "val", "test")}
+for r in all_rows:
+    for labels in r["span_labels"]:
+        for cls in labels:
+            split_totals[r["split"]][cls] += 1
+for s in ("train", "val", "test"):
+    print(f"[class_totals] {s}: "
+          + ", ".join(f"{cls}={split_totals[s].get(cls, 0)}" for cls in CLASSES),
+          flush=True)
+
+BIO_POS_TERMS = ["paclitaxel", "aspirin", "ciprofloxacin", "amoxicillin",
+                 "citric acid", "lactic acid", "glycolic acid", "edc", "nhs",
+                 "riboflavin", "sorbitol", "mannitol", "dox", "curcumin",
+                 "doxorubicin", "genipin"]
+bio_ds_rows = [r for r in all_rows if r["dataset"] == BIOMATERIALS_DATASET]
+for term in BIO_POS_TERMS:
+    cnt = 0
+    for r in bio_ds_rows:
+        labs = r["span_labels"]
+        for j, surf in enumerate(r["span_surfaces"]):
+            if _norm_surface(surf) == term and "ORGANIC" in labs[j]:
+                cnt += 1
+    print(f"[bio-positive] {term}: {cnt}", flush=True)
+
 print(f"\nS11 snapshot ready: {S11}", flush=True)
