@@ -23,9 +23,13 @@ from chemmind.training.replay import ExperienceReplayBuffer, build_replay_rows
 from chemmind.training.trainer import Trainer
 
 
-def resolve_mode(args_mode: str, run_root: Path) -> str:
+def resolve_mode(args_mode: str, run_root: Path, resume: str = "auto") -> str:
     if args_mode != "auto":
         return args_mode
+    if resume == "none":
+        # --resume none starts from random weights: fine-tune's low ft_lr would
+        # crawl from scratch (bug: runs/20261225_013630_fine-tune). Resolve to full.
+        return "full"
     return "fine-tune" if latest_run_dir(run_root, "best_val.pt") else "full"
 
 
@@ -102,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
 
     model_cfg = build_model_cfg(args.no_mhsa, args.dilations)
 
-    mode = resolve_mode(args.mode, args.run_root)
+    mode = resolve_mode(args.mode, args.run_root, args.resume)
     train_cfg = TrainConfig(
         batch_size=args.batch_size,
         epochs=args.epochs,

@@ -11,6 +11,7 @@ import json
 import pytest
 
 from chemmind.cli.common import resume_compatibility_issue
+from chemmind.cli.train import resolve_mode
 
 pytestmark = pytest.mark.unit
 
@@ -87,3 +88,33 @@ def test_schema_mismatch_is_rejected(tmp_path):
     ckpt.write_bytes(b"placeholder")
     issue = resume_compatibility_issue(ckpt, snap)
     assert issue is not None
+
+
+def _mk_run_with_best(root, name: str):
+    """Create a run dir containing a placeholder best_val.pt (prior-run marker)."""
+    run = root / "runs" / name
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "best_val.pt").write_bytes(b"placeholder")
+    return run
+
+
+def test_resolve_mode_auto_resume_none_is_full(tmp_path):
+    # --resume none trains from random weights: must NOT resolve to fine-tune
+    # (low ft_lr) even when a prior run with best_val.pt exists.
+    _mk_run_with_best(tmp_path, "run_prev")
+    assert resolve_mode("auto", tmp_path / "runs", resume="none") == "full"
+
+
+def test_resolve_mode_auto_resume_auto_finetunes_when_run_exists(tmp_path):
+    _mk_run_with_best(tmp_path, "run_prev")
+    assert resolve_mode("auto", tmp_path / "runs", resume="auto") == "fine-tune"
+
+
+def test_resolve_mode_auto_no_prior_run_is_full(tmp_path):
+    assert resolve_mode("auto", tmp_path / "runs", resume="auto") == "full"
+
+
+def test_resolve_mode_explicit_mode_passes_through(tmp_path):
+    _mk_run_with_best(tmp_path, "run_prev")
+    assert resolve_mode("full", tmp_path / "runs", resume="none") == "full"
+    assert resolve_mode("fine-tune", tmp_path / "runs", resume="none") == "fine-tune"
