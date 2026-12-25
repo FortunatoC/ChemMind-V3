@@ -38,15 +38,16 @@ from chemmind.text import (
     tokenize,
 )
 
-# Processed-snapshot schema generation. s11: V3.3.1 biomaterials dictionary
-# expansion — GO/MWCNT/SWCNT/carbon-nanotube (_CERAMIC), PDA/PVA/PLA/PEG-full
-# (_POLYMER), DOX + standard biomedical organics (_BIOACTIVE) become clean
-# positives (they were protection-only in s9 and lost when the s10 protection
-# predictor changed to V3.2.0). original5 carried verbatim from s10, so the
-# val/test labels are untouched. The schema rides inside the snapshot_name
-# digest payload, so bumping it also invalidates cached snapshot names;
-# resume-safety compares it across snapshots (cli/common.py).
-SNAPSHOT_SCHEMA = 11
+# Processed-snapshot schema generation. s12: V3.4 — adds the NLM-Chem drug /
+# chemical NER corpus (CC0; "Chemical" -> CHEM_OR_MAT under dataset_mask
+# (0,0,0,1); weak-bridge deliberately NOT enabled, its inorganic-keyword rule
+# misfires on this vocabulary) on top of s11. original5 + biomaterials are
+# carried verbatim from s11, so their val/test labels stay byte-identical.
+# (s11 was the V3.3.1 biomaterials dictionary expansion.) The schema rides
+# inside the snapshot_name digest payload, so bumping it also invalidates
+# cached snapshot names; resume-safety compares it across snapshots
+# (cli/common.py).
+SNAPSHOT_SCHEMA = 12
 
 EXAMPLE_SCHEMA = pa.schema(
     [

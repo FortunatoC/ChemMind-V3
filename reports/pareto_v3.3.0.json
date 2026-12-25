@@ -212,11 +212,11 @@
       "key": "v330_cpu",
       "name": "ChemMind V3.3.0 (CPU)",
       "device": "cpu",
-      "macro_f1": 0.5557,
-      "strict_f1": 0.7083,
-      "relaxed_f1": 0.7963,
-      "mapped_macro_f1": 0.5567,
-      "mapped_chem_or_mat_f1": 0.6429,
+      "macro_f1": 0.5762,
+      "strict_f1": 0.7523,
+      "relaxed_f1": 0.8165,
+      "mapped_macro_f1": 0.5762,
+      "mapped_chem_or_mat_f1": 0.672,
       "latency_p50_ms": 8.96,
       "latency_p95_ms": 146.31,
       "parse_error_rate": null,
@@ -225,18 +225,19 @@
       "params_m": 16.46,
       "source_eval": "reports/pareto_external_v330_golden200.json",
       "notes": [
-        "quality on golden-200; efficiency on s11 CPU benchmark"
+        "quality on golden-200; efficiency on s11 CPU benchmark",
+        "2026-12-25 FIX (Pareto hygiene): golden-200 quality regenerated with the canonical V3.3.0 decode (decode_threshold + calib.json tau, l_max=8). The previously committed preds (reports/preds_v330_golden200.jsonl) came from a score-less pipeline whose segmentation differs from the deployed decode: 18 of its 88 golden-200 FNs were spans the model scores >= tau_c (decode artifacts). Canonical class-agnostic strict P/R/F1 = 0.841/0.6805/0.7523 (tp164/fp31/fn77), macro-F1 0.5762 (was 0.5557 / strict F1 0.7083 / mapped 0.5567). s11 original5 (0.5305) / overall (0.7828) and all latency/cost figures are UNCHANGED."
       ]
     },
     {
       "key": "v330_gpu",
       "name": "ChemMind V3.3.0 (GPU RTX 4060)",
       "device": "cuda",
-      "macro_f1": 0.5557,
-      "strict_f1": 0.7083,
-      "relaxed_f1": 0.7963,
-      "mapped_macro_f1": 0.5567,
-      "mapped_chem_or_mat_f1": 0.6429,
+      "macro_f1": 0.5762,
+      "strict_f1": 0.7523,
+      "relaxed_f1": 0.8165,
+      "mapped_macro_f1": 0.5762,
+      "mapped_chem_or_mat_f1": 0.672,
       "latency_p50_ms": 4.65,
       "latency_p95_ms": 7.0,
       "parse_error_rate": null,
@@ -245,7 +246,8 @@
       "params_m": 16.46,
       "source_eval": "reports/pareto_external_v330_golden200.json",
       "notes": [
-        "quality on golden-200 (same predictions, deterministic model); efficiency on s11 GPU benchmark"
+        "quality on golden-200 (same predictions, deterministic model); efficiency on s11 GPU benchmark",
+        "2026-12-25 FIX (Pareto hygiene): golden-200 quality regenerated with the canonical V3.3.0 decode (decode_threshold + calib.json tau, l_max=8). The previously committed preds (reports/preds_v330_golden200.jsonl) came from a score-less pipeline whose segmentation differs from the deployed decode: 18 of its 88 golden-200 FNs were spans the model scores >= tau_c (decode artifacts). Canonical class-agnostic strict P/R/F1 = 0.841/0.6805/0.7523 (tp164/fp31/fn77), macro-F1 0.5762 (was 0.5557 / strict F1 0.7083 / mapped 0.5567). s11 original5 (0.5305) / overall (0.7828) and all latency/cost figures are UNCHANGED."
       ]
     },
     {
@@ -414,5 +416,6 @@
     "cpu_power_w": 35.0,
     "kwh_price_eur": 0.3,
     "sentences_per_abstract": 8
-  }
+  },
+  "fix_note": "2026-12-25 FIX (Pareto hygiene): golden-200 quality regenerated with the canonical V3.3.0 decode (decode_threshold + calib.json tau, l_max=8). The previously committed preds (reports/preds_v330_golden200.jsonl) came from a score-less pipeline whose segmentation differs from the deployed decode: 18 of its 88 golden-200 FNs were spans the model scores >= tau_c (decode artifacts). Canonical class-agnostic strict P/R/F1 = 0.841/0.6805/0.7523 (tp164/fp31/fn77), macro-F1 0.5762 (was 0.5557 / strict F1 0.7083 / mapped 0.5567). s11 original5 (0.5305) / overall (0.7828) and all latency/cost figures are UNCHANGED."
 }

@@ -38,6 +38,9 @@ DATASET_MASKS: dict[str, tuple[int, int, int, int]] = {
     "bc5cdr": (0, 0, 0, 1),            # chemicals only -> CHEM_OR_MAT
     "sofc-exp": (0, 0, 0, 1),          # SOFC materials -> CHEM_OR_MAT (weak-bridge
                                        # promoter may lift ORGANIC/INORGANIC on train)
+    "nlm-chem": (0, 0, 0, 1),          # NLM-Chem drug/chemical NER (CC0) -> CHEM_OR_MAT;
+                                       # weak-bridge intentionally NOT enabled (its
+                                       # inorganic-keyword rule misfires on this vocab)
     # biomaterials rows mix biopolymer / bioceramic / bioactive spans, so all
     # four classes are supervised per row; per-span labels + span_ignored decide
     # the direction (biopolymer spans ignore ORGANIC to stay consistent with the

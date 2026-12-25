@@ -16,9 +16,20 @@ def test_biomaterials_tier_and_mask():
     assert dataset_mask("biomaterials") == (1, 1, 1, 1)
 
 
-def test_snapshot_name_schema11():
+def test_snapshot_name_schema12():
     src = [SourceSpec("biomaterials", "biomaterials", hf_repo="lamm-mit/x")]
-    assert snapshot_name(PipelineConfig(), src, {}).startswith("s11_")
+    assert snapshot_name(PipelineConfig(), src, {}).startswith("s12_")
+
+
+def test_nlm_chem_supervision_mask():
+    # V3.4 / s12: nlm-chem supervises CHEM_OR_MAT only (mask (0,0,0,1)); the
+    # weak-bridge promoter is deliberately NOT enabled (its inorganic-keyword
+    # rule misfires on NLM-Chem's surfactant / dye / organophosphate vocab).
+    assert dataset_mask("nlm-chem") == (0, 0, 0, 1)
+    assert DATASET_MASKS["nlm-chem"] == (0, 0, 0, 1)
+    from chemmind.ingestion.weak_bridge import ORGANIC_SOURCES, WEAK_BRIDGE_DATASETS
+    assert "nlm-chem" not in WEAK_BRIDGE_DATASETS
+    assert "nlm-chem" not in ORGANIC_SOURCES
 
 
 def test_biomaterials_split_overrides_70_15_15():

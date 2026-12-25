@@ -68,6 +68,22 @@ def test_bioc_pubtator_docoffset():
     assert a.labels == ("Chemical",)
 
 
+def test_bioc_nlmchem_utf8_multibyte():
+    # NLM-Chem (preprocessed encoding="utf8" -> "UTF-8") carries multibyte chars
+    # (mu BEFORE the spans, en-dash, u-umlaut). Offsets are CHARACTER offsets,
+    # so a byte-offset parser would land these spans on the wrong text. Guards
+    # the s12 nlm-chem ingestion path (parse_bioc_file on the fixed BioC).
+    docs = parse_bioc_file(FIX / "bioc" / "nlmchem_sample.bioc")
+    assert len(docs) == 1
+    doc = docs[0]
+    surfaces = sorted(doc.text[a.start: a.end] for a in doc.annotations)
+    assert surfaces == ["Aspirin", "ibuprofen"]
+    for a in doc.annotations:
+        assert doc.text[a.start: a.end] in ("Aspirin", "ibuprofen")
+        assert a.labels == ("Chemical",)
+        assert a.end > a.start
+
+
 def test_jsonl_ner_fixture():
     docs = parse_jsonl_ner(FIX / "jsonl_ner" / "sample.jsonl")
     assert len(docs) == 2

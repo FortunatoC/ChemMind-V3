@@ -20,7 +20,7 @@ import torch
 from chemmind.checkpoint import atomic_write_json
 from chemmind.config import ModelConfig
 from chemmind.decoding import decode_threshold
-from chemmind.metrics import bce_nll, span_f1
+from chemmind.metrics import bce_nll, fbeta_score, span_f1
 from chemmind.taxonomy import CLASSES
 
 T_GRID = np.geomspace(0.25, 4.0, 15)
@@ -154,9 +154,11 @@ def _best_tau_for_class(
     tau_grid: np.ndarray,
     l_max: int,
     tau_base: np.ndarray,
+    f_beta: float = 1.0,
 ) -> float:
-    """tau_c maximizing class-c span F1 on val (T_c fixed, per-class occupancy
-    => no cross-class interference), with the rare-class guard documented at
+    """tau_c maximizing class-c span F-beta on val (F1 when ``f_beta=1``;
+    T_c fixed, per-class occupancy => no cross-class interference), with the
+    rare-class guard documented at
     RARE_CLASS_MIN_POSITIVES. Ties resolve to the lower tau: the grid is
     ascending and ``max`` keeps the first maximum (same rule as the legacy
     inline loop)."""
@@ -170,7 +172,14 @@ def _best_tau_for_class(
         probe = tau_base.copy()
         probe[c] = candidate
         pc = _result_at(batches, temperature, probe, l_max)["per_class"][cls]
-        scored.append((float(candidate), pc["f1"], pc["recall"]))
+        # beta=1 scores the canonical F1 field (identical to fbeta(P,R,1));
+        # other betas recompute F-beta from the per-class precision/recall.
+        score = (
+            pc["f1"]
+            if f_beta == 1.0
+            else fbeta_score(pc["precision"], pc["recall"], f_beta)
+        )
+        scored.append((float(candidate), score, pc["recall"]))
     if rare:
         feasible = [s for s in scored if s[2] >= RARE_RECALL_FLOOR]
         if feasible:
@@ -186,6 +195,7 @@ def calibrate(
     max_examples: int | None = None,
     t_grid: np.ndarray = T_GRID,
     tau_grid: np.ndarray = TAU_GRID,
+    f_beta: float = 1.0,
 ) -> dict:
     """Return ``{"temperature", "thresholds", "metrics"}`` (JSON-safe).
 
@@ -195,11 +205,12 @@ def calibrate(
        over the rows with ``class_mask[:, c] == 1``. Temperature scaling is
        class-separable and T=1.0 is a grid candidate, so the calibrated NLL does
        not rise above the uncalibrated baseline.
-    2. **tau_c on F1** -- with T_c fixed and per-class occupancy in
-       decode_threshold, each class's threshold maximizes that class's F1 on its
-       own supervised rows, independently (no cross-class token stealing).
-       Rare classes (< RARE_CLASS_MIN_POSITIVES val gold spans) go through the
-       tau cap + recall-floor guard in _best_tau_for_class.
+    2. **tau_c on F-beta** -- with T_c fixed and per-class occupancy in
+       decode_threshold, each class's threshold maximizes that class's F-beta
+       (F1 when ``f_beta=1``) on its own supervised rows, independently (no
+       cross-class token stealing). Rare classes (< RARE_CLASS_MIN_POSITIVES
+       val gold spans) go through the tau cap + recall-floor guard in
+       _best_tau_for_class.
 
     ``temperature`` is a per-class vector (list of ``len(CLASSES)`` floats).
     """
@@ -228,9 +239,15 @@ def calibrate(
     # _best_tau_for_class (tau cap + val-recall floor).
     tau = np.full(num_classes, 0.5, dtype=np.float32)
     for c in range(num_classes):
-        tau[c] = _best_tau_for_class(batches, T_vec, c, tau_grid, l_max, tau)
+        tau[c] = _best_tau_for_class(batches, T_vec, c, tau_grid, l_max, tau, f_beta)
 
     final_result = _result_at(batches, T_vec, tau, l_max)
+    per_class = final_result["per_class"]
+    # Per-class F-beta at the selected tau (beta=1 reproduces f1 exactly); this
+    # is the same objective the tau grid optimised when f_beta != 1.
+    for _cls, _pc in per_class.items():
+        _pc["fbeta"] = fbeta_score(_pc["precision"], _pc["recall"], f_beta)
+    macro_fbeta = float(np.mean([_pc["fbeta"] for _pc in per_class.values()]))
 
     # Weighted NLL at the calibrated T_c and at the T=1 baseline (raw logits);
     # the baseline matches trainer._validate's NLL for a direct comparison.
@@ -251,9 +268,11 @@ def calibrate(
         "thresholds": {cls: float(tau[i]) for i, cls in enumerate(CLASSES)},
         "metrics": {
             "macro_f1": final_result["macro_f1"],
+            "macro_fbeta": macro_fbeta,
+            "f_beta": float(f_beta),
             "nll": _weighted_nll(T_vec),
             "nll_uncalibrated": _weighted_nll(None),
-            "per_class": final_result["per_class"],
+            "per_class": per_class,
             "calibrated": True,
         },
     }

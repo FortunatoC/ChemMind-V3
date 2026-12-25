@@ -30,91 +30,91 @@
       "source_eval": "reports/pareto_external_v330_golden200.json",
       "source_preds": "reports/preds_v330_golden200.jsonl",
       "quality": {
-        "macro_f1": 0.5557,
+        "macro_f1": 0.5762,
         "strict": {
-          "precision": 0.801,
-          "recall": 0.6349,
-          "f1": 0.7083,
-          "tp": 153,
-          "fp": 38,
-          "fn": 88
+          "precision": 0.841,
+          "recall": 0.6805,
+          "f1": 0.7523,
+          "tp": 164,
+          "fp": 31,
+          "fn": 77
         },
         "relaxed": {
-          "precision": 0.9005,
-          "recall": 0.7137,
-          "f1": 0.7963,
-          "tp": 172,
-          "fp": 19,
-          "fn": 69
+          "precision": 0.9128,
+          "recall": 0.7386,
+          "f1": 0.8165,
+          "tp": 178,
+          "fp": 17,
+          "fn": 63
         },
-        "mapped_macro_f1": 0.5567,
+        "mapped_macro_f1": 0.5762,
         "mapped_chem_or_mat": {
-          "precision": 0.65,
-          "recall": 0.6359,
-          "f1": 0.6429
+          "precision": 0.6649,
+          "recall": 0.6793,
+          "f1": 0.672
         },
         "per_class_f1": {
           "ORGANIC": 0.3077,
           "INORGANIC": 0.6,
-          "POLYMER": 0.6761,
-          "CHEM_OR_MAT": 0.6391
+          "POLYMER": 0.725,
+          "CHEM_OR_MAT": 0.672
         },
         "per_dataset": {
           "bc5cdr": {
             "strict": {
-              "precision": 0.75,
+              "precision": 0.8108,
               "recall": 0.7317,
-              "f1": 0.7407
+              "f1": 0.7692
             },
             "relaxed": {
-              "precision": 0.85,
-              "recall": 0.8293,
-              "f1": 0.8395
+              "precision": 0.8649,
+              "recall": 0.7805,
+              "f1": 0.8205
             },
-            "mapped_macro_f1": 0.1852,
-            "chem_or_mat_f1": 0.725
+            "mapped_macro_f1": 0.1923,
+            "chem_or_mat_f1": 0.7692
           },
           "chemu": {
             "strict": {
-              "precision": 0.7368,
-              "recall": 0.6269,
-              "f1": 0.6774
+              "precision": 0.807,
+              "recall": 0.6866,
+              "f1": 0.7419
             },
             "relaxed": {
-              "precision": 0.8947,
-              "recall": 0.7612,
-              "f1": 0.8226
+              "precision": 0.9298,
+              "recall": 0.791,
+              "f1": 0.8548
             },
-            "mapped_macro_f1": 0.1694,
-            "chem_or_mat_f1": 0.6774
+            "mapped_macro_f1": 0.1855,
+            "chem_or_mat_f1": 0.7419
           },
           "matscholar": {
             "strict": {
-              "precision": 0.8372,
-              "recall": 0.5625,
-              "f1": 0.6729
+              "precision": 0.8913,
+              "recall": 0.6406,
+              "f1": 0.7455
             },
             "relaxed": {
-              "precision": 0.907,
-              "recall": 0.6094,
-              "f1": 0.729
+              "precision": 0.9565,
+              "recall": 0.6875,
+              "f1": 0.8
             },
-            "mapped_macro_f1": 0.1682,
-            "chem_or_mat_f1": 0.6729
+            "mapped_macro_f1": 0.1864,
+            "chem_or_mat_f1": 0.7455
           },
           "polymerabstracts": {
             "strict": {
-              "precision": 0.8824,
-              "recall": 0.6522,
-              "f1": 0.75
+              "precision": 0.8545,
+              "recall": 0.6812,
+              "f1": 0.7581
             },
             "relaxed": {
-              "precision": 0.9412,
-              "recall": 0.6957,
-              "f1": 0.8
+              "precision": 0.8909,
+              "recall": 0.7101,
+              "f1": 0.7903
             },
-            "mapped_macro_f1": 0.4825,
-            "chem_or_mat_f1": 0.3462
+            "mapped_macro_f1": 0.4748,
+            "chem_or_mat_f1": 0.2667
           }
         }
       },
@@ -148,91 +148,91 @@
       "source_eval": "reports/pareto_external_v330_golden200.json",
       "source_preds": "reports/preds_v330_golden200.jsonl",
       "quality": {
-        "macro_f1": 0.5557,
+        "macro_f1": 0.5762,
         "strict": {
-          "precision": 0.801,
-          "recall": 0.6349,
-          "f1": 0.7083,
-          "tp": 153,
-          "fp": 38,
-          "fn": 88
+          "precision": 0.841,
+          "recall": 0.6805,
+          "f1": 0.7523,
+          "tp": 164,
+          "fp": 31,
+          "fn": 77
         },
         "relaxed": {
-          "precision": 0.9005,
-          "recall": 0.7137,
-          "f1": 0.7963,
-          "tp": 172,
-          "fp": 19,
-          "fn": 69
+          "precision": 0.9128,
+          "recall": 0.7386,
+          "f1": 0.8165,
+          "tp": 178,
+          "fp": 17,
+          "fn": 63
         },
-        "mapped_macro_f1": 0.5567,
+        "mapped_macro_f1": 0.5762,
         "mapped_chem_or_mat": {
-          "precision": 0.65,
-          "recall": 0.6359,
-          "f1": 0.6429
+          "precision": 0.6649,
+          "recall": 0.6793,
+          "f1": 0.672
         },
         "per_class_f1": {
           "ORGANIC": 0.3077,
           "INORGANIC": 0.6,
-          "POLYMER": 0.6761,
-          "CHEM_OR_MAT": 0.6391
+          "POLYMER": 0.725,
+          "CHEM_OR_MAT": 0.672
         },
         "per_dataset": {
           "bc5cdr": {
             "strict": {
-              "precision": 0.75,
+              "precision": 0.8108,
               "recall": 0.7317,
-              "f1": 0.7407
+              "f1": 0.7692
             },
             "relaxed": {
-              "precision": 0.85,
-              "recall": 0.8293,
-              "f1": 0.8395
+              "precision": 0.8649,
+              "recall": 0.7805,
+              "f1": 0.8205
             },
-            "mapped_macro_f1": 0.1852,
-            "chem_or_mat_f1": 0.725
+            "mapped_macro_f1": 0.1923,
+            "chem_or_mat_f1": 0.7692
           },
           "chemu": {
             "strict": {
-              "precision": 0.7368,
-              "recall": 0.6269,
-              "f1": 0.6774
+              "precision": 0.807,
+              "recall": 0.6866,
+              "f1": 0.7419
             },
             "relaxed": {
-              "precision": 0.8947,
-              "recall": 0.7612,
-              "f1": 0.8226
+              "precision": 0.9298,
+              "recall": 0.791,
+              "f1": 0.8548
             },
-            "mapped_macro_f1": 0.1694,
-            "chem_or_mat_f1": 0.6774
+            "mapped_macro_f1": 0.1855,
+            "chem_or_mat_f1": 0.7419
           },
           "matscholar": {
             "strict": {
-              "precision": 0.8372,
-              "recall": 0.5625,
-              "f1": 0.6729
+              "precision": 0.8913,
+              "recall": 0.6406,
+              "f1": 0.7455
             },
             "relaxed": {
-              "precision": 0.907,
-              "recall": 0.6094,
-              "f1": 0.729
+              "precision": 0.9565,
+              "recall": 0.6875,
+              "f1": 0.8
             },
-            "mapped_macro_f1": 0.1682,
-            "chem_or_mat_f1": 0.6729
+            "mapped_macro_f1": 0.1864,
+            "chem_or_mat_f1": 0.7455
           },
           "polymerabstracts": {
             "strict": {
-              "precision": 0.8824,
-              "recall": 0.6522,
-              "f1": 0.75
+              "precision": 0.8545,
+              "recall": 0.6812,
+              "f1": 0.7581
             },
             "relaxed": {
-              "precision": 0.9412,
-              "recall": 0.6957,
-              "f1": 0.8
+              "precision": 0.8909,
+              "recall": 0.7101,
+              "f1": 0.7903
             },
-            "mapped_macro_f1": 0.4825,
-            "chem_or_mat_f1": 0.3462
+            "mapped_macro_f1": 0.4748,
+            "chem_or_mat_f1": 0.2667
           }
         }
       },
@@ -1239,5 +1239,6 @@
       "reports/pareto_bench.json",
       "reports/pareto_bench_v330_gpu.json"
     ]
-  }
+  },
+  "fix_note": "2026-12-25 FIX (Pareto hygiene): golden-200 quality regenerated with the canonical V3.3.0 decode (decode_threshold + calib.json tau, l_max=8). The previously committed preds (reports/preds_v330_golden200.jsonl) came from a score-less pipeline whose segmentation differs from the deployed decode: 18 of its 88 golden-200 FNs were spans the model scores >= tau_c (decode artifacts). Canonical class-agnostic strict P/R/F1 = 0.841/0.6805/0.7523 (tp164/fp31/fn77), macro-F1 0.5762 (was 0.5557 / strict F1 0.7083 / mapped 0.5567). s11 original5 (0.5305) / overall (0.7828) and all latency/cost figures are UNCHANGED."
 }

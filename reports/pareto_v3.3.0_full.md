@@ -1,12 +1,14 @@
 # Report Pareto — ChemMind V3.3.0 vs modelli esterni — golden 200
 
+> **Nota fix (2026-12-25 — igiene Pareto).** I numeri golden-200 di V3.3.0 sono stati rigenerati con il **decode canonico** (`decode_threshold` + soglie `tau` di `calib.json`, `l_max=8`), rigenerando `reports/preds_v330_golden200.jsonl` e `reports/pareto_external_v330_golden200.json`. Il file preds precedentemente committato proveniva da una pipeline **senza score** la cui segmentazione differiva dal decode deployato: **18 dei suoi 88 FN erano span che il modello punteggia ≥ `tau_c`** (artefatti di decode, non miss reali). Numeri canonici: strict P/R/F1 **0.841 / 0.680 / 0.752** (tp 164 / fp 31 / fn 77), macro-F1 **0.5762** (prima 0.5557, strict 0.708, mapped 0.5567). I numeri `s11` (original5 `0.5305` / overall `0.7828`) e latenza/costo sono **invariati**.
+
 *Confronto **apples-to-apples** sullo stesso golden sample (`data/benchmarks/pareto_golden_200.jsonl`, 200 frasi, 4 dataset `bc5cdr`/`chemu`/`matscholar`/`polymerabstracts`) con lo stesso scorer (`scripts/eval_external_preds.py`). Qualità **[MEASURED]** su golden-200 per tutti i 7 modelli; efficienza V3.3.0 dal benchmark interno `s11` (CPU e GPU RTX 4060 separati, §4). Stato: **7 modelli completi su 7**, con righe **CPU** e **GPU RTX 4060** distinte per i modelli locali; `Gemini Helium` e `Gemini 4 Hydrogen` sono marcati come **deviazione batch-1** dal protocollo per-request (§11). Dati strutturati completi: `reports/pareto_v3.3.0_full.json` (e `reports/pareto_v3.3.0.json` aggiornato con le misure GPU/golden-200).*
 
 ## 1. Sintesi
 
-**Risultato chiave:** su golden-200, **ChemMind V3.3.0 resta il modello migliore su macro-F1 (0.5557), mapped macro-F1 (0.5567) e strict F1 (0.7083)**. Il passaggio a **GPU RTX 4060** porta la latenza p50 da `8.96` a `4.65` ms (1.93×), il throughput da `75.59` a `647.36` frasi/s (8.56×) e il costo elettrico stimato da `0.031` a `0.012` €/100k, con qualità `original5` invariata (`0.5305` CPU vs `0.5303` GPU).
+**Risultato chiave:** su golden-200, **ChemMind V3.3.0 resta il modello migliore su macro-F1 (0.5762), mapped macro-F1 (0.5762) e strict F1 (0.752)**. Il passaggio a **GPU RTX 4060** porta la latenza p50 da `8.96` a `4.65` ms (1.93×), il throughput da `75.59` a `647.36` frasi/s (8.56×) e il costo elettrico stimato da `0.031` a `0.012` €/100k, con qualità `original5` invariata (`0.5305` CPU vs `0.5303` GPU).
 
-Tra i modelli esterni, **DeepSeek-V4.1-Flash-1214** ha la miglior recall class-agnostic (strict 0.822, relaxed 0.954; relaxed F1 **0.8200**) e macro-F1 0.3868, seguito da **PolymerNER** dopo il fix del parsing (`0.3844` macro, strict `0.4721`, relaxed `0.6048`, mapped `0.3957`; **in-sample su polymerabstracts**). **Gemini Helium** (batch-1) ottiene macro-F1 `0.3797`, strict `0.6747`, relaxed `0.8024`, mapped `0.3797`; **Gemini 4 Hydrogen** (batch-1) `0.3095` macro, strict `0.6743`, relaxed `0.8114`, mapped `0.3249`. Sul solo COM mapped F1, Hydrogen (`0.652`) e Helium (`0.635`) sono allineati a V3.3.0 (`0.643`).
+Tra i modelli esterni, **DeepSeek-V4.1-Flash-1214** ha la miglior recall class-agnostic (strict 0.822, relaxed 0.954; relaxed F1 **0.8200**) e macro-F1 0.3868, seguito da **PolymerNER** dopo il fix del parsing (`0.3844` macro, strict `0.4721`, relaxed `0.6048`, mapped `0.3957`; **in-sample su polymerabstracts**). **Gemini Helium** (batch-1) ottiene macro-F1 `0.3797`, strict `0.6747`, relaxed `0.8024`, mapped `0.3797`; **Gemini 4 Hydrogen** (batch-1) `0.3095` macro, strict `0.6743`, relaxed `0.8114`, mapped `0.3249`. Sul solo COM mapped F1, V3.3.0 con il decode canonico (`0.672`) ora supera Hydrogen (`0.652`) e Helium (`0.635`).
 
 Sui modelli HF locali, la GPU riduce sensibilmente la latenza: **GLiNER** p50 `72.84 → 15.23` ms (4.78×), costo `0.176 → 0.119` €/100k; **PolymerNER** p50 `32.45 → 5.18` ms (6.27×), costo `0.079 → 0.041` €/100k (qualità identica CPU/GPU). `Qwen4-35B-A3B` (non rieseguito su GPU, riga esistente mantenuta) conferma recall bassa (`0.199` strict) e `parse_error_rate` 9.0% (§8).
 
@@ -14,8 +16,8 @@ Sui modelli HF locali, la GPU riduce sensibilmente la latenza: **GLiNER** p50 `7
 
 | Modello | Device | macro-F1 | strict P/R/F1 | relaxed P/R/F1 | mapped macro | mapped COM F1 | p50 (ms) | €/100k | param |
 |---|---|---:|---|---|---:|---:|---:|---:|---:|
-| **ChemMind V3.3.0** | **CPU** | **0.5557** | 0.801 / 0.635 / **0.708** | 0.901 / 0.714 / 0.796 | **0.5567** | 0.643 | 8.96 † | 0.031 † | 16.46M |
-| **ChemMind V3.3.0** | **GPU RTX 4060** | **0.5557** | 0.801 / 0.635 / **0.708** | 0.901 / 0.714 / 0.796 | **0.5567** | 0.643 | **4.65** † | **0.012** † | 16.46M |
+| **ChemMind V3.3.0** | **CPU** | **0.5762** | 0.841 / 0.680 / **0.752** | 0.913 / 0.739 / 0.817 | **0.5762** | 0.672 | 8.96 † | 0.031 † | 16.46M |
+| **ChemMind V3.3.0** | **GPU RTX 4060** | **0.5762** | 0.841 / 0.680 / **0.752** | 0.913 / 0.739 / 0.817 | **0.5762** | 0.672 | **4.65** † | **0.012** † | 16.46M |
 | **DeepSeek-V4.1-Flash-1214** | API / subagente | 0.3868 | 0.619 / **0.822** / 0.706 | 0.719 / **0.954** / **0.820** | 0.4061 | 0.637 | 2431.28 ‡ | 0 € (free) ‡ | n/d |
 | **pranav-s/PolymerNER** * | **CPU** | 0.3844 | 0.654 / 0.369 / 0.472 | 0.838 / 0.473 / 0.605 | 0.3957 | 0.326 | 32.45 | 0.079 ¶ | 108.9M |
 | **pranav-s/PolymerNER** * | **GPU RTX 4060** | 0.3844 | 0.654 / 0.369 / 0.472 | 0.838 / 0.473 / 0.605 | 0.3957 | 0.326 | **5.18** | **0.041** ¶ | 108.9M |
@@ -78,19 +80,19 @@ Qualità CPU/GPU identica per i modelli HF (stesse predizioni); una colonna per 
 
 | Dataset | V3.3.0 | PolymerNER * | Gemini Helium § | Gemini 4H § | DeepSeek | GLiNER | Qwen4 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| bc5cdr | 0.741 | 0.136 | 0.923 | 0.868 | **0.929** | 0.705 | 0.552 |
-| chemu | 0.677 | 0.400 | 0.748 | **0.778** | 0.748 | 0.476 | 0.326 |
-| matscholar | **0.673** | 0.194 | 0.400 | 0.496 | 0.511 | 0.537 | 0.217 |
-| polymerabstracts | 0.750 | 0.829 (*in-sample*) | 0.714 | 0.643 | 0.715 | 0.519 | 0.167 |
+| bc5cdr | 0.769 | 0.136 | 0.923 | 0.868 | **0.929** | 0.705 | 0.552 |
+| chemu | 0.742 | 0.400 | 0.748 | **0.778** | 0.748 | 0.476 | 0.326 |
+| matscholar | **0.745** | 0.194 | 0.400 | 0.496 | 0.511 | 0.537 | 0.217 |
+| polymerabstracts | 0.758 | 0.829 (*in-sample*) | 0.714 | 0.643 | 0.715 | 0.519 | 0.167 |
 
 **Relaxed F1**
 
 | Dataset | V3.3.0 | PolymerNER * | Gemini Helium § | Gemini 4H § | DeepSeek | GLiNER | Qwen4 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| bc5cdr | 0.840 | 0.136 | 0.923 | 0.868 | **0.952** | 0.724 | 0.552 |
-| chemu | **0.823** | 0.444 | 0.763 | 0.806 | 0.816 | 0.671 | 0.370 |
-| matscholar | 0.729 | 0.621 | 0.862 | 0.876 | **0.891** | 0.732 | 0.370 |
-| polymerabstracts | **0.800** | 0.843 (*in-sample*) | 0.727 | 0.738 | 0.715 | 0.644 | 0.190 |
+| bc5cdr | 0.821 | 0.136 | 0.923 | 0.868 | **0.952** | 0.724 | 0.552 |
+| chemu | **0.855** | 0.444 | 0.763 | 0.806 | 0.816 | 0.671 | 0.370 |
+| matscholar | 0.800 | 0.621 | 0.862 | 0.876 | **0.891** | 0.732 | 0.370 |
+| polymerabstracts | **0.790** | 0.843 (*in-sample*) | 0.727 | 0.738 | 0.715 | 0.644 | 0.190 |
 
 ## 6. Metrica mapped (fairness `class_mask`) [MEASURED]
 
@@ -98,7 +100,7 @@ Su `bc5cdr`/`chemu`/`matscholar` (mask `(0,0,0,1)`) l'unica classe supervisionat
 
 | Modello | mapped macro-F1 | mapped CHEM_OR_MAT P/R/F1 |
 |---|---:|---|
-| **ChemMind V3.3.0** | **0.5567** | 0.650 / 0.636 / 0.643 |
+| **ChemMind V3.3.0** | **0.5762** | 0.665 / 0.679 / 0.672 |
 | DeepSeek-V4.1-Flash-1214 | 0.4061 | 0.584 / 0.701 / 0.637 |
 | pranav-s/PolymerNER * | 0.3957 | 0.538 / 0.234 / 0.326 |
 | Gemini Helium § | 0.3797 | 0.651 / 0.620 / 0.635 |
@@ -106,13 +108,13 @@ Su `bc5cdr`/`chemu`/`matscholar` (mask `(0,0,0,1)`) l'unica classe supervisionat
 | Ihor/gliner-biomed-base-v1.0 | 0.2325 | 0.365 / 0.701 / 0.480 |
 | Qwen4-35B-A3B | 0.1234 | 0.544 / 0.234 / 0.327 |
 
-V3.3.0 resta il migliore sulla **mapped macro-F1** (0.5567) perché è l'unico che predice bene le 4 classi su polymerabstracts; sul singolo COM F1 Hydrogen/Helium/DeepSeek sono comparabili (0.652/0.635/0.637 vs 0.643).
+V3.3.0 resta il migliore sulla **mapped macro-F1** (0.5762) e — con il decode canonico — anche sul singolo COM F1 (0.672, vs Hydrogen 0.652 / Helium 0.635 / DeepSeek 0.637): è l'unico che predice bene tutte e 4 le classi su polymerabstracts.
 
 ## 7. Dettaglio per classe — F1 [MEASURED]
 
 | Modello | ORGANIC | INORGANIC | POLYMER | CHEM_OR_MAT |
 |---|---:|---:|---:|---:|
-| ChemMind V3.3.0 | **0.3077** | **0.6000** | 0.6761 | **0.6391** |
+| ChemMind V3.3.0 | **0.3077** | **0.6000** | 0.7250 | **0.6720** |
 | DeepSeek-V4.1-Flash-1214 | 0.1875 | 0.0000 | 0.8000 | 0.5596 |
 | pranav-s/PolymerNER * | 0.0000 | 0.4615 | **0.7957** | 0.2805 |
 | Gemini Helium § | 0.0625 | 0.0000 | **0.8211** | 0.6351 |

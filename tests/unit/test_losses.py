@@ -163,3 +163,50 @@ def test_focal_span_class_ignore_changes_loss():
     ignore[0, 0, 1] = True  # remove the only positive of example 0 (both terms)
     ignored = masked_focal_loss(logits, targets, mask, span_class_ignore=ignore)
     assert not torch.allclose(ignored, base)
+
+
+def test_focal_gamma_pos_neg_default_matches_gamma():
+    # gamma_pos=gamma_neg=2.0 explicitly must equal the symmetric gamma=2.0 default.
+    logits, targets, mask = _inputs()
+    base = masked_focal_loss(logits, targets, mask)
+    sym = masked_focal_loss(logits, targets, mask, gamma_pos=2.0, gamma_neg=2.0)
+    assert torch.allclose(base, sym, atol=1e-6)
+
+
+def test_focal_asymmetric_gamma_changes_loss():
+    logits, targets, mask = _inputs()
+    base = masked_focal_loss(logits, targets, mask)
+    asym = masked_focal_loss(logits, targets, mask, gamma_pos=0.5, gamma_neg=2.0)
+    assert not torch.allclose(base, asym)
+
+
+def test_focal_gamma_pos_lifts_hard_positive():
+    # Hard positive (low p): a LOWER gamma_pos damps it less -> larger loss,
+    # since (1-p)^gamma_pos is larger for smaller gamma_pos when p is small.
+    logits = torch.tensor([[[-2.0]]])   # p = sigmoid(-2) ~ 0.12 (hard positive)
+    targets = torch.tensor([[[1.0]]])
+    mask = torch.ones(1, 1, dtype=torch.bool)
+    low = masked_focal_loss(logits, targets, mask, gamma_pos=0.5).item()
+    high = masked_focal_loss(logits, targets, mask, gamma_pos=2.0).item()
+    assert low > high
+
+
+def test_focal_hard_neg_weight_scales_negative_term():
+    # Pure-negative batch: loss is the negative term only -> scales linearly.
+    logits = torch.zeros(1, 3, 4)       # p = 0.5 everywhere
+    targets = torch.zeros(1, 3, 4)      # all negative
+    mask = torch.ones(1, 3, dtype=torch.bool)
+    base = masked_focal_loss(logits, targets, mask)
+    doubled = masked_focal_loss(logits, targets, mask, hard_neg_weight=2.0)
+    assert torch.allclose(doubled, base * 2.0, atol=1e-6)
+
+
+def test_focal_hard_neg_weight_ignores_positive_term():
+    # All-positive batch: only the positive term contributes -> hard_neg_weight
+    # (which scales the negative term only) leaves the loss unchanged.
+    logits = torch.zeros(1, 3, 4)
+    targets = torch.ones(1, 3, 4)       # all positive
+    mask = torch.ones(1, 3, dtype=torch.bool)
+    base = masked_focal_loss(logits, targets, mask)
+    scaled = masked_focal_loss(logits, targets, mask, hard_neg_weight=3.0)
+    assert torch.allclose(base, scaled, atol=1e-6)

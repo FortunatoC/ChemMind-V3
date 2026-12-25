@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<collection>
+  <passage>
+    <text>
+      <body>
+        <plain>μ dose: Aspirin and ibuprofen – Zürich.</plain>
+      </body>
+    </text>
+    <annotations>
+    <annotation type="Chemical">
+      <refId>p0</refId>
+      <offset>8</offset>
+      <len>7</len>
+    </annotation>
+    <annotation type="Chemical">
+      <refId>p0</refId>
+      <offset>20</offset>
+      <len>9</len>
+    </annotation>
+    </annotations>
+  </passage>
+</collection>

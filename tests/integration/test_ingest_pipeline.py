@@ -31,6 +31,27 @@ def _ingest_brat(tmp_path, chunk_size=2):
     return out, report
 
 
+def test_nlm_chem_ingest_maps_chemical_to_chem_or_mat(tmp_path):
+    # Regression guard for the s12 NLM-Chem path: _map_annotations normalizes
+    # raw labels with .strip().upper(), so the label_map key must be UPPERCASE
+    # ("CHEMICAL"). A mixed-case key drops every span as unmapped -> the
+    # snapshot would carry text with zero supervision (the first s12 bug).
+    out = tmp_path / "s12nlm"
+    report = ingest(
+        [SourceSpec("nlm-chem", "bioc", path=str(FIX / "bioc" / "nlmchem_sample.bioc"))],
+        out,
+        PipelineConfig(),
+        label_maps={"nlm-chem": {"CHEMICAL": ("CHEM_OR_MAT",)}},
+        n_proc=1,
+    )
+    rows = load_examples(out / "nlm-chem")
+    assert rows, "no rows ingested"
+    chem_spans = [c for r in rows for sl in r["span_labels"] for c in sl if c == "CHEM_OR_MAT"]
+    assert len(chem_spans) >= 2  # Aspirin + ibuprofen mapped to CHEM_OR_MAT
+    assert report.stats.get("dropped_unmapped", 0) == 0
+    assert all(tuple(r["dataset_mask"]) == (0, 0, 0, 1) for r in rows)
+
+
 def test_ingest_brat_fixture_spans_and_merges(tmp_path):
     out, report = _ingest_brat(tmp_path)
     assert report.n_examples == 3
@@ -83,7 +104,7 @@ def test_snapshot_name_stable_and_input_sensitive():
     cfg = PipelineConfig()
     src = [SourceSpec("bratfix", "brat", path="/x")]
     n1 = snapshot_name(cfg, src, {})
-    assert n1.startswith("s11_")
+    assert n1.startswith("s12_")
     assert snapshot_name(PipelineConfig(), src, {}) == n1
     other = [SourceSpec("other", "brat", path="/y")]
     assert snapshot_name(cfg, other, {}) != n1
@@ -183,7 +204,7 @@ def test_split_and_dataset_mask_columns(tmp_path):
     assert len({r["split"] for r in rows}) == 1
     assert all(r["dataset_mask"] == [1, 1, 1, 1] for r in rows)  # unknown dataset
     meta = json.loads((out / "snapshot_meta.json").read_text())
-    assert meta["schema"] == 11
+    assert meta["schema"] == 12
     assert "val_fraction" in meta["pipe_cfg"]
 
 

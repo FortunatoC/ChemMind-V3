@@ -92,6 +92,9 @@ class TrainConfig:
     save_every_steps: int = 500
     focal_alpha: float = 0.25
     focal_gamma: float = 2.0
+    focal_gamma_pos: float | None = None  # asymmetric focal: positive-term exponent (None -> focal_gamma)
+    focal_gamma_neg: float | None = None  # asymmetric focal: negative-term exponent (None -> focal_gamma)
+    hard_neg_weight: float = 1.0  # scalar multiplier on the negative loss term (pos/neg balance)
     mention_loss_weight: float = 0.2
     pos_weight: tuple[float, float, float, float] | None = None  # per-class positive-term weight (focal loss); keep >= 1.0
     class_weight: tuple[float, float, float, float] | None = None  # per-class weight on BOTH loss terms (class rebalancing)

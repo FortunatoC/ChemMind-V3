@@ -159,3 +159,44 @@ def test_best_tau_ties_resolve_to_lower_tau(monkeypatch):
     tau = np.full(4, 0.5, dtype=np.float32)
     sel = calibration._best_tau_for_class([], np.ones(4), 0, grid, 8, tau)
     assert sel == 0.1  # first maximum in ascending grid order
+
+
+# --- V3.4: F-beta tau selection -------------------------------------------------
+
+
+def test_best_tau_fbeta_prefers_recall_at_beta_two(monkeypatch):
+    # Precision falls / recall rises with tau. F1 (beta=1) peaks at 0.5, but
+    # F-beta (beta=2, recall-weighted) peaks later at 0.7 -> a different tau.
+    grid = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
+
+    def _fake(batches, temperature, tau, l_max):
+        t = float(tau[0])
+        p = 1.0 - 0.9 * t
+        r = 0.2 + 0.6 * t
+        f1 = 2 * p * r / (p + r)
+        return {"per_class": {"ORGANIC": {"precision": p, "recall": r, "f1": f1}},
+                "macro_f1": 0.0}
+
+    monkeypatch.setattr(calibration, "_result_at", _fake)
+    monkeypatch.setattr(calibration, "_class_val_positives", lambda b, c: 500)
+    tau = np.full(4, 0.5, dtype=np.float32)
+    sel_f1 = calibration._best_tau_for_class([], np.ones(4), 0, grid, 8, tau, 1.0)
+    sel_f2 = calibration._best_tau_for_class([], np.ones(4), 0, grid, 8, tau, 2.0)
+    assert sel_f1 == 0.5  # F1 peak
+    assert sel_f2 == 0.7  # F-beta (beta=2) peak, recall-weighted
+    assert sel_f1 != sel_f2
+
+
+def test_calibrate_reports_f_beta_and_per_class_fbeta():
+    # The stub model runs end-to-end at beta=2; metrics record the objective.
+    model, loader = _batch_and_model()
+    cfg = ModelConfig(l_max=L, num_classes=C)
+    result = calibrate(model, cfg, loader, device="cpu", max_examples=8, f_beta=2.0)
+    assert result["metrics"]["f_beta"] == 2.0
+    assert "macro_fbeta" in result["metrics"]
+    assert "fbeta" in result["metrics"]["per_class"]["INORGANIC"]
+    # beta=1 default keeps the legacy F1 reporting intact (fbeta == f1).
+    result1 = calibrate(model, cfg, loader, device="cpu", max_examples=8)
+    assert result1["metrics"]["f_beta"] == 1.0
+    ic = result1["metrics"]["per_class"]["INORGANIC"]
+    assert ic["fbeta"] == ic["f1"]

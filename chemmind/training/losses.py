@@ -22,6 +22,9 @@ def masked_focal_loss(
     class_weight: torch.Tensor | None = None,
     pos_weight: torch.Tensor | None = None,
     span_class_ignore: torch.Tensor | None = None,
+    gamma_pos: float | None = None,
+    gamma_neg: float | None = None,
+    hard_neg_weight: float = 1.0,
 ) -> torch.Tensor:
     """logits/targets: (B, K, C); span_mask: (B, K) bool; example_weights: (B,).
 
@@ -35,12 +38,21 @@ def masked_focal_loss(
     NO gradient at all. Finer-grained than ``class_mask`` (which is per-example):
     e.g. ORGANIC on a MONOMER gold span, whose ORGANIC=0 target would otherwise
     be a contradictory negative for an organic molecule.
+    ``gamma_pos``/``gamma_neg``: asymmetric focal exponents — the positive term
+    uses ``(1-p)**gamma_pos``, the negative term ``p**gamma_neg``. ``None`` falls
+    back to ``gamma`` (so the default 2.0/2.0 = symmetric focal, unchanged).
+    Lowering ``gamma_pos`` damps hard positives less, lifting recall on
+    under-predicted classes (e.g. ``gamma_pos=0.5, gamma_neg=2.0``).
+    ``hard_neg_weight``: scalar multiplier on the NEGATIVE term only (pos/neg
+    balance knob; 1.0 = unchanged); mirrors ``pos_weight`` on the positive side.
     """
+    g_pos = gamma if gamma_pos is None else gamma_pos
+    g_neg = gamma if gamma_neg is None else gamma_neg
     p = torch.sigmoid(logits)
     log_p = F.logsigmoid(logits)
     log_1mp = F.logsigmoid(-logits)
-    pos = -alpha * (1.0 - p) ** gamma * log_p
-    neg = -(1.0 - alpha) * p ** gamma * log_1mp
+    pos = -alpha * (1.0 - p) ** g_pos * log_p
+    neg = -(1.0 - alpha) * p ** g_neg * log_1mp * hard_neg_weight
     if pos_weight is not None:
         pos = pos * pos_weight.view(1, 1, -1)
     per_elem = targets * pos + (1.0 - targets) * neg  # (B, K, C)

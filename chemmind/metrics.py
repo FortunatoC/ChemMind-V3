@@ -48,6 +48,20 @@ def span_f1(
     return {"per_class": per_class, "macro_f1": float(np.mean(f1s)) if f1s else 0.0}
 
 
+def fbeta_score(precision: float, recall: float, beta: float) -> float:
+    """F-beta from precision/recall: ``beta=1`` is the ordinary F1, ``beta>1``
+    weights recall higher, ``beta<1`` weights precision higher. Returns 0.0 when
+    ``beta**2 * precision + recall == 0``. Stateless sibling of :func:`span_f1`;
+    calibration uses it to optimise tau at a non-default P/R tradeoff."""
+    if beta <= 0.0:
+        return precision
+    b2 = beta * beta
+    denom = b2 * precision + recall
+    if denom <= 0.0:
+        return 0.0
+    return (1.0 + b2) * precision * recall / denom
+
+
 def bce_nll(
     logits: np.ndarray,
     targets: np.ndarray,

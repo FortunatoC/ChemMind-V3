@@ -56,6 +56,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--class-weight", default=None,
                         help="comma-separated per-class weights applied to BOTH loss "
                         "terms (class rebalancing), e.g. 1.71,1.45,0.59,0.26")
+    parser.add_argument("--gamma-pos", type=float, default=None,
+                        help="asymmetric focal: positive-term exponent (1-p)^gamma_pos; "
+                        "default falls back to focal_gamma=2.0. Lower (<2) damps hard "
+                        "positives less, lifting recall (e.g. 0.5)")
+    parser.add_argument("--gamma-neg", type=float, default=None,
+                        help="asymmetric focal: negative-term exponent p^gamma_neg; "
+                        "default falls back to focal_gamma=2.0")
+    parser.add_argument("--hard-neg-weight", type=float, default=1.0,
+                        help="scalar multiplier on the negative loss term (pos/neg "
+                        "balance; 1.0 = unchanged, <1.0 reduces negative dominance)")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--num-workers", type=int, default=None)
@@ -119,6 +129,9 @@ def main(argv: list[str] | None = None) -> int:
         device=args.device,
         pos_weight=pos_weight,
         class_weight=class_weight,
+        focal_gamma_pos=args.gamma_pos,
+        focal_gamma_neg=args.gamma_neg,
+        hard_neg_weight=args.hard_neg_weight,
         early_stopping_patience=args.early_stopping_patience,
     )
     if args.replay is not None and args.replay.exists():

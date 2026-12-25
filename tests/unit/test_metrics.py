@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from chemmind.metrics import bce_nll, span_f1
+from chemmind.metrics import bce_nll, fbeta_score, span_f1
 
 pytestmark = pytest.mark.unit
 
@@ -19,6 +19,28 @@ def test_span_f1_hand_computed():
     assert res["per_class"]["POLYMER"]["recall"] == 0.0
     # macro over all 4 classes: (1 + 0 + 0 + 0) / 4
     assert abs(res["macro_f1"] - 0.25) < 1e-9
+
+
+def test_fbeta_score_beta_one_is_f1():
+    # beta=1 reproduces the F1 harmonic mean.
+    assert fbeta_score(0.6, 0.4, 1.0) == pytest.approx(2 * 0.6 * 0.4 / (0.6 + 0.4))
+    assert fbeta_score(1.0, 1.0, 1.0) == 1.0
+    assert fbeta_score(0.0, 0.0, 1.0) == 0.0
+
+
+def test_fbeta_score_weights_recall_for_beta_above_one():
+    # beta=2 must prefer the higher-recall pair even at lower precision.
+    assert fbeta_score(0.3, 0.9, 2.0) > fbeta_score(0.9, 0.2, 2.0)
+    # ... and the reverse for beta<1 (precision-weighted).
+    assert fbeta_score(0.9, 0.2, 0.5) > fbeta_score(0.3, 0.9, 0.5)
+
+
+def test_fbeta_score_matches_span_f1():
+    # fbeta_score(P, R, 1) equals span_f1's f1 for the same predictions.
+    golds = [frozenset({(0, 1, "INORGANIC"), (1, 2, "INORGANIC")})]
+    preds = [frozenset({(0, 1, "INORGANIC"), (2, 3, "INORGANIC")})]
+    pc = span_f1(preds, golds)["per_class"]["INORGANIC"]
+    assert fbeta_score(pc["precision"], pc["recall"], 1.0) == pytest.approx(pc["f1"])
 
 
 def test_span_f1_empty_both_sides():
