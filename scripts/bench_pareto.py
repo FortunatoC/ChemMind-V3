@@ -62,6 +62,7 @@ WARMUP = 8               # warmup iterations excluded from the timers
 SENTENCES_PER_ABSTRACT = 8
 KWH_PRICE_EUR = 0.30     # Italian residential electricity, rough 2026 average
 CPU_POWER_W = 35.0       # rough sustained draw for CPU inference on this box
+GPU_POWER_W = 115.0      # rough sustained draw for RTX 4060 inference (TDP)
 LLM_API_EUR_PER_1M = 1.0  # rough 2026 mid-tier LLM API price per 1M tokens
 AVG_TOKENS_PER_SENTENCE = 50
 
@@ -207,6 +208,8 @@ def _run_pipeline(model, model_cfg, device, temperature, tau, rows):
     with torch.no_grad():
         with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
             out = model(batch["buckets"], batch["byte_ids"], batch["seq_len"], None)
+    if device == "cuda":
+        torch.cuda.synchronize()
     probs = _probs(out.span_logits.detach().float().cpu().numpy(), temperature)
     return decode_threshold(probs, out.span_mask.cpu().numpy(),
                             batch["seq_len"].cpu().numpy(), model_cfg.l_max, tau)
@@ -274,25 +277,30 @@ def measure_resources(model, model_path):
             "peak_rss_mb": round(peak_rss_mb, 1)}
 
 
-def estimate_cost_eur(throughput_sps):
+def estimate_cost_eur(throughput_sps, device="cpu"):
     """Local energy vs LLM-API cost per 100k abstracts. Rough, assumption-backed."""
     n_sentences = 100_000 * SENTENCES_PER_ABSTRACT
+    power_w = GPU_POWER_W if device == "cuda" else CPU_POWER_W
     if throughput_sps > 0:
         local_seconds = n_sentences / throughput_sps
-        local_kwh = (local_seconds / 3600.0) * CPU_POWER_W / 1000.0
+        local_kwh = (local_seconds / 3600.0) * power_w / 1000.0
         local_eur = local_kwh * KWH_PRICE_EUR
     else:
         local_eur = 0.0
     n_tokens = n_sentences * AVG_TOKENS_PER_SENTENCE
     llm_eur = (n_tokens / 1e6) * LLM_API_EUR_PER_1M
+    assumptions = {
+        "sentences_per_abstract": SENTENCES_PER_ABSTRACT,
+        "kwh_price_eur": KWH_PRICE_EUR,
+        "llm_api_eur_per_1m_tokens": LLM_API_EUR_PER_1M,
+        "avg_tokens_per_sentence": AVG_TOKENS_PER_SENTENCE,
+    }
+    if device == "cuda":
+        assumptions["gpu_power_w"] = GPU_POWER_W
+    else:
+        assumptions["cpu_power_w"] = CPU_POWER_W
     return {
-        "assumptions": {
-            "sentences_per_abstract": SENTENCES_PER_ABSTRACT,
-            "kwh_price_eur": KWH_PRICE_EUR,
-            "cpu_power_w": CPU_POWER_W,
-            "llm_api_eur_per_1m_tokens": LLM_API_EUR_PER_1M,
-            "avg_tokens_per_sentence": AVG_TOKENS_PER_SENTENCE,
-        },
+        "assumptions": assumptions,
         "local_energy_eur_per_100k": round(local_eur, 3),
         "llm_api_eur_per_100k": round(llm_eur, 2),
     }
@@ -405,7 +413,8 @@ def main(argv: list[str] | None = None) -> int:
                                    args.batch_size)
         latency = measure_latency(model, model_cfg, device, temperature, tau, lat_texts)
         resources = measure_resources(model, rel / "model.pt")
-        cost = estimate_cost_eur(latency.get("batch64", {}).get("sentences_per_sec", 0.0))
+        cost = estimate_cost_eur(latency.get("batch64", {}).get("sentences_per_sec", 0.0),
+                                 device=device)
         control = predict_control(model, model_cfg, device, temperature, tau)
         results["releases"].append({
             "release": rel.name,

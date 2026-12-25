@@ -187,5 +187,232 @@
     "cpu_power_w": 35.0,
     "llm_api_eur_per_1m_tokens": 1.0,
     "avg_tokens_per_sentence": 50
+  },
+  "gpu_measured": [
+    {
+      "release": "v3.3.0+d20261225.01",
+      "short": "V3.3.0",
+      "device": "cuda",
+      "gpu": "NVIDIA GeForce RTX 4060",
+      "original5_f1": 0.5302957815462291,
+      "overall_f1": 0.7829808081312929,
+      "latency_p50_ms": 4.647813499104814,
+      "latency_p95_ms": 6.99557349889801,
+      "throughput_sps": 647.36,
+      "throughput_dps": 80.92,
+      "n_params": 16460805,
+      "peak_rss_mb": 2647.5,
+      "local_eur_per_100k": 0.012,
+      "gpu_power_w": 115.0,
+      "source": "reports/pareto_bench_v330_gpu.json"
+    }
+  ],
+  "external_golden200": [
+    {
+      "key": "v330_cpu",
+      "name": "ChemMind V3.3.0 (CPU)",
+      "device": "cpu",
+      "macro_f1": 0.5557,
+      "strict_f1": 0.7083,
+      "relaxed_f1": 0.7963,
+      "mapped_macro_f1": 0.5567,
+      "mapped_chem_or_mat_f1": 0.6429,
+      "latency_p50_ms": 8.96,
+      "latency_p95_ms": 146.31,
+      "parse_error_rate": null,
+      "tokens_per_sentence": null,
+      "cost_eur_per_100k": 0.031,
+      "params_m": 16.46,
+      "source_eval": "reports/pareto_external_v330_golden200.json",
+      "notes": [
+        "quality on golden-200; efficiency on s11 CPU benchmark"
+      ]
+    },
+    {
+      "key": "v330_gpu",
+      "name": "ChemMind V3.3.0 (GPU RTX 4060)",
+      "device": "cuda",
+      "macro_f1": 0.5557,
+      "strict_f1": 0.7083,
+      "relaxed_f1": 0.7963,
+      "mapped_macro_f1": 0.5567,
+      "mapped_chem_or_mat_f1": 0.6429,
+      "latency_p50_ms": 4.65,
+      "latency_p95_ms": 7.0,
+      "parse_error_rate": null,
+      "tokens_per_sentence": null,
+      "cost_eur_per_100k": 0.012,
+      "params_m": 16.46,
+      "source_eval": "reports/pareto_external_v330_golden200.json",
+      "notes": [
+        "quality on golden-200 (same predictions, deterministic model); efficiency on s11 GPU benchmark"
+      ]
+    },
+    {
+      "key": "deepseek",
+      "name": "DeepSeek-V4.1-Flash-1214",
+      "device": "api/subagent",
+      "macro_f1": 0.3868,
+      "strict_f1": 0.7059,
+      "relaxed_f1": 0.82,
+      "mapped_macro_f1": 0.4061,
+      "mapped_chem_or_mat_f1": 0.637,
+      "latency_p50_ms": 2431.28,
+      "latency_p95_ms": 4898.88,
+      "parse_error_rate": 0.0,
+      "tokens_per_sentence": 1201.85,
+      "cost_eur_per_100k": 0.0,
+      "params_m": null,
+      "source_eval": "reports/pareto_external_deepseek_v41_flash.json",
+      "notes": [
+        "clean context-free OpenCode subagent; 8 batches of 25 tasks; latency/tokens include subagent overhead; real free-tier cost 0 EUR; placeholder notional 961.48 EUR/100k at 1 EUR/1M tokens"
+      ]
+    },
+    {
+      "key": "gemini_helium",
+      "name": "Gemini Helium (batch-1)",
+      "device": "api/batch",
+      "macro_f1": 0.3797,
+      "strict_f1": 0.6747,
+      "relaxed_f1": 0.8024,
+      "mapped_macro_f1": 0.3797,
+      "mapped_chem_or_mat_f1": 0.6351,
+      "latency_p50_ms": 682.34,
+      "latency_p95_ms": 682.34,
+      "parse_error_rate": 0.0,
+      "tokens_per_sentence": 367.31,
+      "cost_eur_per_100k": 293.84,
+      "params_m": null,
+      "source_eval": "reports/pareto_external_gemini_helium.json",
+      "notes": [
+        "batched-1 request deviation from per-sentence protocol; per-sentence amortized latency/tokens; promotion cost placeholder flat 1 EUR/1M tokens; thinking off"
+      ]
+    },
+    {
+      "key": "gemini_4h",
+      "name": "Gemini 4 Hydrogen (batch-1)",
+      "device": "api/batch",
+      "macro_f1": 0.3095,
+      "strict_f1": 0.6743,
+      "relaxed_f1": 0.8114,
+      "mapped_macro_f1": 0.3249,
+      "mapped_chem_or_mat_f1": 0.6519,
+      "latency_p50_ms": 584.87,
+      "latency_p95_ms": 584.87,
+      "parse_error_rate": 0.0,
+      "tokens_per_sentence": 397.4,
+      "cost_eur_per_100k": 317.92,
+      "params_m": null,
+      "source_eval": "reports/pareto_external_gemini_4_hydrogen.json",
+      "notes": [
+        "batched-1 request deviation from per-sentence protocol; per-sentence amortized latency/tokens; placeholder flat 1 EUR/1M tokens; thinking off"
+      ]
+    },
+    {
+      "key": "gliner_cpu",
+      "name": "Ihor/gliner-biomed-base-v1.0 (CPU)",
+      "device": "cpu",
+      "macro_f1": 0.2262,
+      "strict_f1": 0.5429,
+      "relaxed_f1": 0.6864,
+      "mapped_macro_f1": 0.2325,
+      "mapped_chem_or_mat_f1": 0.4804,
+      "latency_p50_ms": 72.84,
+      "latency_p95_ms": 94.45,
+      "parse_error_rate": 0.0,
+      "tokens_per_sentence": 0.0,
+      "cost_eur_per_100k": 0.176,
+      "params_m": 195.2,
+      "source_eval": "reports/pareto_external_gliner_biomed.json",
+      "notes": [
+        "local HF GLiNER; CPU electricity estimate 35 W, 0.3 EUR/kWh, 8 sentences/abstract"
+      ]
+    },
+    {
+      "key": "gliner_gpu",
+      "name": "Ihor/gliner-biomed-base-v1.0 (GPU RTX 4060)",
+      "device": "cuda",
+      "macro_f1": 0.2262,
+      "strict_f1": 0.5429,
+      "relaxed_f1": 0.6864,
+      "mapped_macro_f1": 0.2325,
+      "mapped_chem_or_mat_f1": 0.4804,
+      "latency_p50_ms": 15.23,
+      "latency_p95_ms": 17.68,
+      "parse_error_rate": 0.0,
+      "tokens_per_sentence": 0.0,
+      "cost_eur_per_100k": 0.119,
+      "params_m": 195.2,
+      "source_eval": "reports/pareto_external_gliner_biomed_gpu.json",
+      "notes": [
+        "local HF GLiNER; untimed warmup + torch.cuda.synchronize; GPU electricity estimate 115 W, 0.3 EUR/kWh, 8 sentences/abstract"
+      ]
+    },
+    {
+      "key": "polymerner_cpu",
+      "name": "pranav-s/PolymerNER (CPU)",
+      "device": "cpu",
+      "macro_f1": 0.3844,
+      "strict_f1": 0.4721,
+      "relaxed_f1": 0.6048,
+      "mapped_macro_f1": 0.3957,
+      "mapped_chem_or_mat_f1": 0.3258,
+      "latency_p50_ms": 32.45,
+      "latency_p95_ms": 50.17,
+      "parse_error_rate": 0.0,
+      "tokens_per_sentence": 0.0,
+      "cost_eur_per_100k": 0.079,
+      "params_m": 108.9,
+      "source_eval": "reports/pareto_external_polymerner.json",
+      "notes": [
+        "in-sample on polymerabstracts; corrected token-classification parsing/mapping (PROP_*/MATERIAL_AMOUNT ignored, contiguous mapped-class grouping); CPU electricity estimate 35 W"
+      ]
+    },
+    {
+      "key": "polymerner_gpu",
+      "name": "pranav-s/PolymerNER (GPU RTX 4060)",
+      "device": "cuda",
+      "macro_f1": 0.3844,
+      "strict_f1": 0.4721,
+      "relaxed_f1": 0.6048,
+      "mapped_macro_f1": 0.3957,
+      "mapped_chem_or_mat_f1": 0.3258,
+      "latency_p50_ms": 5.18,
+      "latency_p95_ms": 6.22,
+      "parse_error_rate": 0.0,
+      "tokens_per_sentence": 0.0,
+      "cost_eur_per_100k": 0.041,
+      "params_m": 108.9,
+      "source_eval": "reports/pareto_external_polymerner_gpu.json",
+      "notes": [
+        "in-sample on polymerabstracts; corrected token-classification parsing/mapping; untimed warmup + torch.cuda.synchronize; GPU electricity estimate 115 W"
+      ]
+    },
+    {
+      "key": "qwen4",
+      "name": "Qwen4-35B-A3B",
+      "device": "local GPU/multiple",
+      "macro_f1": 0.1178,
+      "strict_f1": 0.2945,
+      "relaxed_f1": 0.3558,
+      "mapped_macro_f1": 0.1234,
+      "mapped_chem_or_mat_f1": 0.327,
+      "latency_p50_ms": 530.6,
+      "latency_p95_ms": 1049.27,
+      "parse_error_rate": 0.09,
+      "tokens_per_sentence": 405.18,
+      "cost_eur_per_100k": 21.6,
+      "params_m": 35000.0,
+      "source_eval": "reports/pareto_external_qwen4_35b_a3b.json",
+      "notes": [
+        "existing measurement retained; parse_error_rate 9.0% (18/200) from audit re-run; API-equivalent notional cost ~21.6 EUR/100k (~23.5 USD official list; real local deployment cost is electricity)"
+      ]
+    }
+  ],
+  "gpu_assumptions": {
+    "gpu_power_w": 115.0,
+    "cpu_power_w": 35.0,
+    "kwh_price_eur": 0.3,
+    "sentences_per_abstract": 8
   }
 }

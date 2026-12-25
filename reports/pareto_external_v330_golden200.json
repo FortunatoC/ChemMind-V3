@@ -1,0 +1,555 @@
+{
+  "name": "ChemMind V3.3.0",
+  "source": "external",
+  "n_examples": 200,
+  "n_golden": 200,
+  "quality": {
+    "overall": {
+      "per_class": {
+        "ORGANIC": {
+          "precision": 0.4,
+          "recall": 0.25,
+          "f1": 0.3076923076923077,
+          "tp": 2,
+          "fp": 3,
+          "fn": 6
+        },
+        "INORGANIC": {
+          "precision": 1.0,
+          "recall": 0.42857142857142855,
+          "f1": 0.6,
+          "tp": 3,
+          "fp": 0,
+          "fn": 4
+        },
+        "POLYMER": {
+          "precision": 0.8275862068965517,
+          "recall": 0.5714285714285714,
+          "f1": 0.676056338028169,
+          "tp": 24,
+          "fp": 5,
+          "fn": 18
+        },
+        "CHEM_OR_MAT": {
+          "precision": 0.6480446927374302,
+          "recall": 0.6304347826086957,
+          "f1": 0.6391184573002755,
+          "tp": 116,
+          "fp": 63,
+          "fn": 68
+        }
+      },
+      "macro_f1": 0.555716775755188,
+      "class_agnostic": {
+        "precision": 0.8010471204188482,
+        "recall": 0.6348547717842323,
+        "f1": 0.7083333333333334,
+        "tp": 153,
+        "fp": 38,
+        "fn": 88
+      },
+      "class_agnostic_relaxed": {
+        "precision": 0.900523560209424,
+        "recall": 0.7136929460580913,
+        "f1": 0.7962962962962963,
+        "tp": 172,
+        "fp": 19,
+        "fn": 69
+      },
+      "mapped": {
+        "per_class": {
+          "ORGANIC": {
+            "precision": 0.4,
+            "recall": 0.25,
+            "f1": 0.3076923076923077,
+            "tp": 2,
+            "fp": 3,
+            "fn": 6
+          },
+          "INORGANIC": {
+            "precision": 1.0,
+            "recall": 0.42857142857142855,
+            "f1": 0.6,
+            "tp": 3,
+            "fp": 0,
+            "fn": 4
+          },
+          "POLYMER": {
+            "precision": 0.8275862068965517,
+            "recall": 0.5714285714285714,
+            "f1": 0.676056338028169,
+            "tp": 24,
+            "fp": 5,
+            "fn": 18
+          },
+          "CHEM_OR_MAT": {
+            "precision": 0.65,
+            "recall": 0.6358695652173914,
+            "f1": 0.6428571428571428,
+            "tp": 117,
+            "fp": 63,
+            "fn": 67
+          }
+        },
+        "macro_f1": 0.5566514471444048
+      }
+    },
+    "original5": {
+      "per_class": {
+        "ORGANIC": {
+          "precision": 0.4,
+          "recall": 0.25,
+          "f1": 0.3076923076923077,
+          "tp": 2,
+          "fp": 3,
+          "fn": 6
+        },
+        "INORGANIC": {
+          "precision": 1.0,
+          "recall": 0.42857142857142855,
+          "f1": 0.6,
+          "tp": 3,
+          "fp": 0,
+          "fn": 4
+        },
+        "POLYMER": {
+          "precision": 0.8275862068965517,
+          "recall": 0.5714285714285714,
+          "f1": 0.676056338028169,
+          "tp": 24,
+          "fp": 5,
+          "fn": 18
+        },
+        "CHEM_OR_MAT": {
+          "precision": 0.6480446927374302,
+          "recall": 0.6304347826086957,
+          "f1": 0.6391184573002755,
+          "tp": 116,
+          "fp": 63,
+          "fn": 68
+        }
+      },
+      "macro_f1": 0.555716775755188,
+      "class_agnostic": {
+        "precision": 0.8010471204188482,
+        "recall": 0.6348547717842323,
+        "f1": 0.7083333333333334,
+        "tp": 153,
+        "fp": 38,
+        "fn": 88
+      },
+      "class_agnostic_relaxed": {
+        "precision": 0.900523560209424,
+        "recall": 0.7136929460580913,
+        "f1": 0.7962962962962963,
+        "tp": 172,
+        "fp": 19,
+        "fn": 69
+      },
+      "mapped": {
+        "per_class": {
+          "ORGANIC": {
+            "precision": 0.4,
+            "recall": 0.25,
+            "f1": 0.3076923076923077,
+            "tp": 2,
+            "fp": 3,
+            "fn": 6
+          },
+          "INORGANIC": {
+            "precision": 1.0,
+            "recall": 0.42857142857142855,
+            "f1": 0.6,
+            "tp": 3,
+            "fp": 0,
+            "fn": 4
+          },
+          "POLYMER": {
+            "precision": 0.8275862068965517,
+            "recall": 0.5714285714285714,
+            "f1": 0.676056338028169,
+            "tp": 24,
+            "fp": 5,
+            "fn": 18
+          },
+          "CHEM_OR_MAT": {
+            "precision": 0.65,
+            "recall": 0.6358695652173914,
+            "f1": 0.6428571428571428,
+            "tp": 117,
+            "fp": 63,
+            "fn": 67
+          }
+        },
+        "macro_f1": 0.5566514471444048
+      }
+    },
+    "per_dataset": {
+      "bc5cdr": {
+        "per_class": {
+          "ORGANIC": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "INORGANIC": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "POLYMER": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "CHEM_OR_MAT": {
+            "precision": 0.7435897435897436,
+            "recall": 0.7073170731707317,
+            "f1": 0.725,
+            "tp": 29,
+            "fp": 10,
+            "fn": 12
+          }
+        },
+        "macro_f1": 0.18125,
+        "class_agnostic": {
+          "precision": 0.75,
+          "recall": 0.7317073170731707,
+          "f1": 0.7407407407407408,
+          "tp": 30,
+          "fp": 10,
+          "fn": 11
+        },
+        "class_agnostic_relaxed": {
+          "precision": 0.85,
+          "recall": 0.8292682926829268,
+          "f1": 0.8395061728395061,
+          "tp": 34,
+          "fp": 6,
+          "fn": 7
+        },
+        "mapped": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "tp": 0,
+              "fp": 0,
+              "fn": 0
+            },
+            "INORGANIC": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "tp": 0,
+              "fp": 0,
+              "fn": 0
+            },
+            "POLYMER": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "tp": 0,
+              "fp": 0,
+              "fn": 0
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.75,
+              "recall": 0.7317073170731707,
+              "f1": 0.7407407407407408,
+              "tp": 30,
+              "fp": 10,
+              "fn": 11
+            }
+          },
+          "macro_f1": 0.1851851851851852
+        }
+      },
+      "chemu": {
+        "per_class": {
+          "ORGANIC": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "INORGANIC": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "POLYMER": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "CHEM_OR_MAT": {
+            "precision": 0.7368421052631579,
+            "recall": 0.6268656716417911,
+            "f1": 0.6774193548387096,
+            "tp": 42,
+            "fp": 15,
+            "fn": 25
+          }
+        },
+        "macro_f1": 0.1693548387096774,
+        "class_agnostic": {
+          "precision": 0.7368421052631579,
+          "recall": 0.6268656716417911,
+          "f1": 0.6774193548387096,
+          "tp": 42,
+          "fp": 15,
+          "fn": 25
+        },
+        "class_agnostic_relaxed": {
+          "precision": 0.8947368421052632,
+          "recall": 0.7611940298507462,
+          "f1": 0.8225806451612904,
+          "tp": 51,
+          "fp": 6,
+          "fn": 16
+        },
+        "mapped": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "tp": 0,
+              "fp": 0,
+              "fn": 0
+            },
+            "INORGANIC": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "tp": 0,
+              "fp": 0,
+              "fn": 0
+            },
+            "POLYMER": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "tp": 0,
+              "fp": 0,
+              "fn": 0
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.7368421052631579,
+              "recall": 0.6268656716417911,
+              "f1": 0.6774193548387096,
+              "tp": 42,
+              "fp": 15,
+              "fn": 25
+            }
+          },
+          "macro_f1": 0.1693548387096774
+        }
+      },
+      "matscholar": {
+        "per_class": {
+          "ORGANIC": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "INORGANIC": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "POLYMER": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "CHEM_OR_MAT": {
+            "precision": 0.8372093023255814,
+            "recall": 0.5625,
+            "f1": 0.6728971962616822,
+            "tp": 36,
+            "fp": 7,
+            "fn": 28
+          }
+        },
+        "macro_f1": 0.16822429906542055,
+        "class_agnostic": {
+          "precision": 0.8372093023255814,
+          "recall": 0.5625,
+          "f1": 0.6728971962616822,
+          "tp": 36,
+          "fp": 7,
+          "fn": 28
+        },
+        "class_agnostic_relaxed": {
+          "precision": 0.9069767441860465,
+          "recall": 0.609375,
+          "f1": 0.7289719626168225,
+          "tp": 39,
+          "fp": 4,
+          "fn": 25
+        },
+        "mapped": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "tp": 0,
+              "fp": 0,
+              "fn": 0
+            },
+            "INORGANIC": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "tp": 0,
+              "fp": 0,
+              "fn": 0
+            },
+            "POLYMER": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "tp": 0,
+              "fp": 0,
+              "fn": 0
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.8372093023255814,
+              "recall": 0.5625,
+              "f1": 0.6728971962616822,
+              "tp": 36,
+              "fp": 7,
+              "fn": 28
+            }
+          },
+          "macro_f1": 0.16822429906542055
+        }
+      },
+      "polymerabstracts": {
+        "per_class": {
+          "ORGANIC": {
+            "precision": 0.4,
+            "recall": 0.25,
+            "f1": 0.3076923076923077,
+            "tp": 2,
+            "fp": 3,
+            "fn": 6
+          },
+          "INORGANIC": {
+            "precision": 1.0,
+            "recall": 0.42857142857142855,
+            "f1": 0.6,
+            "tp": 3,
+            "fp": 0,
+            "fn": 4
+          },
+          "POLYMER": {
+            "precision": 0.8275862068965517,
+            "recall": 0.5714285714285714,
+            "f1": 0.676056338028169,
+            "tp": 24,
+            "fp": 5,
+            "fn": 18
+          },
+          "CHEM_OR_MAT": {
+            "precision": 0.225,
+            "recall": 0.75,
+            "f1": 0.3461538461538462,
+            "tp": 9,
+            "fp": 31,
+            "fn": 3
+          }
+        },
+        "macro_f1": 0.4824756229685807,
+        "class_agnostic": {
+          "precision": 0.8823529411764706,
+          "recall": 0.6521739130434783,
+          "f1": 0.75,
+          "tp": 45,
+          "fp": 6,
+          "fn": 24
+        },
+        "class_agnostic_relaxed": {
+          "precision": 0.9411764705882353,
+          "recall": 0.6956521739130435,
+          "f1": 0.7999999999999999,
+          "tp": 48,
+          "fp": 3,
+          "fn": 21
+        },
+        "mapped": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.4,
+              "recall": 0.25,
+              "f1": 0.3076923076923077,
+              "tp": 2,
+              "fp": 3,
+              "fn": 6
+            },
+            "INORGANIC": {
+              "precision": 1.0,
+              "recall": 0.42857142857142855,
+              "f1": 0.6,
+              "tp": 3,
+              "fp": 0,
+              "fn": 4
+            },
+            "POLYMER": {
+              "precision": 0.8275862068965517,
+              "recall": 0.5714285714285714,
+              "f1": 0.676056338028169,
+              "tp": 24,
+              "fp": 5,
+              "fn": 18
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.225,
+              "recall": 0.75,
+              "f1": 0.3461538461538462,
+              "tp": 9,
+              "fp": 31,
+              "fn": 3
+            }
+          },
+          "macro_f1": 0.4824756229685807
+        }
+      }
+    }
+  },
+  "declared": {
+    "latency_ms": null,
+    "cost_eur_per_100k": null,
+    "params_m": null
+  }
+}

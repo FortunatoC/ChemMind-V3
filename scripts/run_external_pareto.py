@@ -50,6 +50,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +78,33 @@ NER_SYSTEM = (
 
 def _map_label(raw: str) -> str:
     return _LABEL_MAP.get(str(raw).strip().lower(), _DEFAULT_LABEL)
+
+
+def _map_token_label(raw: str) -> str | None:
+    """Map a token-classification label to ChemMind, or None to ignore it.
+
+    Handles BIO/BIOES prefixes and model-specific non-target classes (e.g.
+    PolymerNER ``PROP_NAME``/``PROP_VALUE``/``MATERIAL_AMOUNT``, which are not
+    chemical/material entities and must not be folded into CHEM_OR_MAT).
+    """
+    label = str(raw).strip().lower()
+    if label in ("", "o", "0", "_"):
+        return None
+    for prefix in ("b-", "i-", "s-", "e-", "b_", "i_", "s_", "e_"):
+        if label.startswith(prefix):
+            label = label[len(prefix):]
+            break
+    if label in ("", "o", "0", "_", "prop_name", "prop_value", "material_amount"):
+        return None
+    if label in ("polymer", "polymer_family"):
+        return "POLYMER"
+    if label == "organic":
+        return "ORGANIC"
+    if label == "inorganic":
+        return "INORGANIC"
+    if label == "monomer":
+        return "CHEM_OR_MAT"
+    return _map_label(label)
 
 
 def build_prompt(record: dict) -> str:
@@ -303,6 +331,7 @@ class HFNERBackend:
         # typed Any because the concrete class depends on the model.
         self._model: Any = None
         self._tokenizer: Any = None
+        self._warmed = False
         # GLiNER zero-shot entity types for chemistry/materials/polymer NER.
         self.entity_types = ["chemical compound", "material", "polymer", "drug"]
 
@@ -320,13 +349,26 @@ class HFNERBackend:
             self._model = self._model.to(self.device)
         self._model.eval()
 
+    def _predict(self, record: dict) -> list[dict]:
+        if self._is_gliner:
+            return self._predict_gliner(record)
+        return self._predict_token_classification(record)
+
     def predict(self, record: dict) -> tuple[list[dict], dict]:
         self._load()
+        use_cuda = self.device == "cuda"
+        if use_cuda:
+            import torch
+            if not self._warmed:
+                # Untimed warmup (kernel/allocator init excluded from latency).
+                self._predict(record)
+                torch.cuda.synchronize()
+                self._warmed = True
+            torch.cuda.synchronize()
         t0 = time.perf_counter()
-        if self._is_gliner:
-            spans = self._predict_gliner(record)
-        else:
-            spans = self._predict_token_classification(record)
+        spans = self._predict(record)
+        if use_cuda:
+            torch.cuda.synchronize()
         latency_ms = (time.perf_counter() - t0) * 1000.0
         return spans, {
             "latency_ms": round(latency_ms, 2),
@@ -350,27 +392,33 @@ class HFNERBackend:
         enc = self._tokenizer(record["text"], return_offsets_mapping=True,
                               return_tensors="pt")
         offset_map = enc.pop("offset_mapping")[0].tolist()
+        enc = {k: (v.to(self.device) if torch.is_tensor(v) else v)
+               for k, v in enc.items()}
         with torch.no_grad():
             logits = self._model(**enc).logits[0]
         pred_ids = logits.argmax(dim=-1).tolist()
         id2label = self._model.config.id2label
-        # Group consecutive non-O tokens into spans (BIO-style, tolerant of BI).
+        # Group consecutive tokens of the same mapped class into one span,
+        # across whitespace/WordPiece boundaries (aggregation_strategy="simple").
         spans: list[dict] = []
         cur = None
-        for tid, (os_, oe) in enumerate(zip(pred_ids, offset_map)):
-            label = id2label.get(tid, "O")
-            is_entity = label not in ("O", "0")
-            if is_entity:
-                if cur is not None and cur["label"] == label and os_ == cur["char_end"]:
-                    cur["char_end"] = oe
+        for pred_id, (os_, oe) in zip(pred_ids, offset_map):
+            if oe <= os_:  # special/padding token
+                if cur is not None:
+                    spans.append(cur)
+                    cur = None
+                continue
+            label = _map_token_label(id2label.get(pred_id, "O"))
+            if label is not None:
+                if cur is not None and cur["label"] == label:
+                    cur["char_end"] = max(cur["char_end"], oe)
                 else:
                     if cur is not None:
                         spans.append(cur)
                     cur = {"label": label, "char_start": os_, "char_end": oe}
-            else:
-                if cur is not None:
-                    spans.append(cur)
-                    cur = None
+            elif cur is not None:
+                spans.append(cur)
+                cur = None
         if cur is not None:
             spans.append(cur)
         out = []
@@ -378,7 +426,7 @@ class HFNERBackend:
             tok_span = _char_span_to_token_span(record, sp["char_start"], sp["char_end"])
             if tok_span is not None:
                 out.append({"start": tok_span[0], "end": tok_span[1],
-                            "label": _map_label(sp["label"])})
+                            "label": sp["label"]})
         return out
 
 
@@ -439,12 +487,16 @@ def export_prompts(records: list[dict], out_path: Path) -> None:
     print(f"wrote {len(records)} prompts to {out_path}")
 
 
-def run_golden(records: list[dict], backend, out_path: Path, resume: bool = False) -> dict:
+def run_golden(records: list[dict], backend, out_path: Path, resume: bool = False,
+               workers: int = 1) -> dict:
     """Query ``backend`` on every record; write eval-ready JSONL + a summary.
 
     With ``resume``, ids already present in ``out_path`` are kept verbatim and
     only the remaining records are queried; the file is rewritten with the old
-    plus the new rows. The summary aggregates the whole file.
+    plus the new rows. ``workers`` > 1 issues independent per-sentence requests
+    concurrently (each row keeps its own measured latency/token usage); rows are
+    appended as they complete and flushed per row. The summary aggregates the
+    whole file.
     """
     done_ids: set[str] = set()
     existing_lines: list[str] = []
@@ -458,20 +510,34 @@ def run_golden(records: list[dict], backend, out_path: Path, resume: bool = Fals
                 existing_lines.append(line)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     new_count = 0
+
+    def _query(rec: dict) -> dict:
+        spans, usage = backend.predict(rec)
+        row = {"id": rec["id"], "predictions": spans}
+        row.update({k: usage.get(k) for k in
+                    ("latency_ms", "input_tokens", "output_tokens", "reasoning_tokens",
+                     "finish_reason", "parse_ok", "had_fence", "n_raw_chars")})
+        return row
+
+    remaining = [rec for rec in records if rec["id"] not in done_ids]
     with out_path.open("w", encoding="utf-8") as fh:
         for line in existing_lines:
             fh.write(line + "\n")
-        for rec in records:
-            if rec["id"] in done_ids:
-                continue
-            spans, usage = backend.predict(rec)
-            row = {"id": rec["id"], "predictions": spans}
-            row.update({k: usage.get(k) for k in
-                        ("latency_ms", "input_tokens", "output_tokens", "reasoning_tokens",
-                         "finish_reason", "parse_ok", "had_fence", "n_raw_chars")})
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-            fh.flush()
-            new_count += 1
+        fh.flush()
+        if workers > 1:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = {pool.submit(_query, rec): rec for rec in remaining}
+                for fut in as_completed(futures):
+                    row = fut.result()
+                    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    fh.flush()
+                    new_count += 1
+        else:
+            for rec in remaining:
+                row = _query(rec)
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+                fh.flush()
+                new_count += 1
     all_rows = [json.loads(line) for line in
                 out_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     latencies = sorted(r["latency_ms"] for r in all_rows
@@ -536,6 +602,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default=None, help="predictions JSONL output")
     parser.add_argument("--resume", action="store_true",
                         help="keep ids already in --out and query only the remaining ones")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="concurrent per-sentence requests (default 1, sequential)")
     parser.add_argument("--export-prompt", default=None,
                         help="write the clean prompts to this path and exit (no model call)")
     # openai-compat
@@ -563,7 +631,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.out:
         raise SystemExit("error: --out is required unless --export-prompt is given")
     backend = make_backend(args)
-    run_golden(records, backend, Path(args.out), resume=args.resume)
+    run_golden(records, backend, Path(args.out), resume=args.resume,
+               workers=max(1, args.workers))
     return 0
 
 
