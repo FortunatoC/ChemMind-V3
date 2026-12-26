@@ -59,16 +59,38 @@ def _mask_subwords(buckets: torch.Tensor, mask_rate: float):
     return masked, mask, targets
 
 
-def ssl_step(net, head, buckets, byte_ids, mask_rate):
-    """One masked-subword-prediction step. Returns None if nothing was masked."""
+# Head+CE chunk size: bounds the transient (chunk, num_buckets) fp32
+# logits/log-softmax/grad tensors to ~3 * chunk * num_buckets * 4 B (~2.5 GB at
+# chunk=2048) regardless of batch T or subwords-per-token.
+_SSL_HEAD_CHUNK = 2048
+
+
+def ssl_step(net, head, opt, buckets, byte_ids, mask_rate):
+    """Masked-subword CE with chunked gradient accumulation.
+
+    Returns the global mean CE (float), or None if nothing was masked (caller
+    skips ``opt.step()``). One ``backward()`` per head chunk with a single
+    ``opt.step()`` by the caller — identical objective to a full-batch CE, but
+    the (N, num_buckets) logit/log-softmax/grad tensors are never all live at
+    once. N = masked SUBWORD slots (~mask_rate * B * T * subwords/token): at
+    B=64, T=150-256 that is thousands of rows, and head(h) over all of them
+    (or over all (B, T) tokens) would be multiple GB on an 8 GB GPU (OOM).
+    """
     masked, mask, targets = _mask_subwords(buckets, mask_rate)
-    if targets.numel() == 0:
+    n = targets.numel()
+    if n == 0:
         return None
     h = net.encode(masked, byte_ids)  # (B, T, d_h)
-    logits = head(h)  # (B, T, num_buckets)
     b_idx, t_idx, _ = torch.nonzero(mask, as_tuple=True)
-    pred = logits[b_idx, t_idx]  # (N, num_buckets)
-    return F.cross_entropy(pred, targets)
+    h_masked = h[b_idx, t_idx]  # (N, d_h) — gather BEFORE the 100k-wide head
+    opt.zero_grad(set_to_none=True)
+    total = 0.0
+    for i in range(0, n, _SSL_HEAD_CHUNK):
+        j = min(i + _SSL_HEAD_CHUNK, n)
+        chunk_loss = F.cross_entropy(head(h_masked[i:j]), targets[i:j])
+        (chunk_loss * ((j - i) / n)).backward()  # scale chunk mean -> global mean
+        total += float(chunk_loss.detach()) * (j - i)
+    return total / n
 
 
 def main(argv=None) -> int:
@@ -139,13 +161,11 @@ def main(argv=None) -> int:
         for batch in loader:
             buckets = batch["buckets"].to(device, non_blocking=True)
             byte_ids = batch["byte_ids"].to(device, non_blocking=True)
-            loss = ssl_step(net, head, buckets, byte_ids, args.mask_rate)
+            loss = ssl_step(net, head, opt, buckets, byte_ids, args.mask_rate)
             if loss is None:
                 continue
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
             opt.step()
-            run_loss += loss.item()
+            run_loss += loss
             n += 1
         avg = run_loss / max(n, 1)
         print(f"  epoch {epoch}/{args.epochs}: loss={avg:.4f} "
