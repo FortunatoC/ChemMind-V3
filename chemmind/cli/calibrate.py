@@ -13,6 +13,7 @@ from chemmind.cli.common import bootstrap, latest_run_dir
 from chemmind.config import ModelConfig, TrainConfig
 from chemmind.ingestion.pipeline import load_examples
 from chemmind.model.network import ChemMindNet
+from chemmind.taxonomy import POLYABS_DATASETS
 from chemmind.training.data import (
     ExampleStore,
     build_dataset_ids,
@@ -62,6 +63,9 @@ def main(argv: list[str] | None = None) -> int:
     val_ratio = float(meta.get("val_ratio", 0.0) or 0.0)
     _, val_rows = split_for_training(rows, val_ratio, int(meta.get("seed", 42)))
     dataset_ids = {k: int(v) for k, v in meta["dataset_ids"].items()}
+    # V3.5: schema-specific tau — dataset ids routed through the PolyabsAdapter
+    # (polymerabstracts + polydb-organic) get their own thresholds_polyabs.
+    polyabs_ids = {dataset_ids[name] for name in POLYABS_DATASETS if name in dataset_ids}
     model_cfg = ModelConfig.from_dict(meta.get("model_cfg", {})) if "model_cfg" in meta else ModelConfig()
 
     weights = run_dir / "best_val.pt"
@@ -78,7 +82,8 @@ def main(argv: list[str] | None = None) -> int:
     model = model.to(device)  # weights must sit on the same device as the batches
     result = calibrate(model, model_cfg, val_loader, device,
                        max_examples=args.max_examples or None, f_beta=args.f_beta,
-                       balance_datasets=args.balance_datasets)
+                       balance_datasets=args.balance_datasets,
+                       polyabs_dataset_ids=polyabs_ids or None)
     out = args.out or (run_dir / "calib.json")
     write_calibration(result, out)
     print(json.dumps({"calib_path": str(out), **result}, indent=2, ensure_ascii=False))

@@ -33,6 +33,12 @@ class ModelConfig:
     use_mhsa: bool = False
     mhsa_heads: int = 4
     mhsa_dropout: float = 0.1
+    # V3.5 — optional residual PolyabsAdapter head (ORGANIC decoupling for
+    # polymerabstracts + polydb-organic). Default False => pre-V3.5 checkpoints
+    # load strictly (no adapter params); True => a zero-init bottleneck adapter
+    # is added and is an identity at init (predictions unchanged until trained).
+    use_polyabs_head: bool = False
+    polyabs_bottleneck: int = 32
 
     @property
     def d_in(self) -> int:
@@ -63,7 +69,8 @@ class ModelConfig:
         return ModelConfig(**filtered)
 
 
-def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None) -> ModelConfig:
+def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
+                    use_polyabs_head: bool = False) -> ModelConfig:
     """ModelConfig with optional overrides for single-variable architecture ablations.
 
     No overrides reproduces the V3.3.0 spec config unchanged (5 ID-CNN blocks
@@ -76,6 +83,8 @@ def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None) -> Mode
         cfg = replace(cfg, use_mhsa=False)
     if dilations:
         cfg = replace(cfg, dilations=tuple(int(x) for x in dilations.split(",") if x.strip()))
+    if use_polyabs_head:
+        cfg = replace(cfg, use_polyabs_head=True)
     return cfg
 
 

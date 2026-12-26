@@ -30,6 +30,9 @@ SOURCE_TIER_WEIGHTS: dict[str, float] = {
     # V3.2 biomaterials mini-corpus: curated-dictionary supervision on clean
     # sentences, no weak-bridge noise -> mid tier (spec: source_tier_weight 0.5).
     "biomaterials": 0.5,
+    # V3.5 polydb-organic: silver ORGANIC supervision mined from PolyDB-SFT-Open
+    # (CC-BY-4.0) polymer components. Silver < gold -> tier on par with chemu.
+    "polydb-organic": 0.4,
 }
 DEFAULT_TIER_WEIGHT: float = 0.2  # unknown sources (DBs / gazetteers)
 
@@ -51,8 +54,33 @@ DATASET_MASKS: dict[str, tuple[int, int, int, int]] = {
     # the direction (biopolymer spans ignore ORGANIC to stay consistent with the
     # weak-bridge curation of collagen/gelatin/chitosan/cellulose).
     "biomaterials": (1, 1, 1, 1),
+    # V3.5 polydb-organic: ORGANIC-only silver supervision (mined organic
+    # polymer components); no gradient for INORGANIC/POLYMER/CHEM_OR_MAT.
+    "polydb-organic": (1, 0, 0, 0),
 }
 DEFAULT_DATASET_MASK: tuple[int, int, int, int] = (1, 1, 1, 1)
+
+# V3.5 — datasets whose ORGANIC is handled by the dedicated PolyabsAdapter head
+# (a zero-init residual on the shared backbone). For these rows the general
+# classifier's ORGANIC channel is detached during training so general-ORGANIC
+# (bc5cdr/biomaterials/chemu) and polyabs-ORGANIC never compete for weights.
+POLYABS_DATASETS: frozenset[str] = frozenset({"polymerabstracts", "polydb-organic"})
+
+# V3.5 — datasets excluded from the mentionness BCE loss. polydb-organic rows
+# carry ORGANIC-only spans; their non-ORGANIC tokens (monomers/matrices present
+# in the same PolyDB sentences) would otherwise be trained as mention=0
+# negatives and bias the MentionnessHead toward "no entity".
+MENTION_EXCLUDED_DATASETS: frozenset[str] = frozenset({"polydb-organic"})
+
+
+def is_polyabs_dataset(dataset: str) -> bool:
+    """True for datasets routed through the PolyabsAdapter ORGANIC head."""
+    return dataset.strip().lower() in POLYABS_DATASETS
+
+
+def mention_excluded(dataset: str) -> bool:
+    """True for datasets skipped by the mentionness BCE loss."""
+    return dataset.strip().lower() in MENTION_EXCLUDED_DATASETS
 
 
 def dataset_mask(dataset: str) -> tuple[int, int, int, int]:

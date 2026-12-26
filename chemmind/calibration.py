@@ -60,7 +60,8 @@ def collect_val_arrays(
                 k: (v.to(device) if torch.is_tensor(v) else v) for k, v in batch.items()
             }
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=autocast_on):
-                out = model(batch["buckets"], batch["byte_ids"], batch["seq_len"], None)
+                out = model(batch["buckets"], batch["byte_ids"], batch["seq_len"], None,
+                            polyabs_mask=batch.get("polyabs_mask"))
             logits = out.span_logits.detach().float().cpu().numpy()
             ds = batch.get("dataset_id")
             if ds is None:
@@ -175,6 +176,41 @@ def _supervised_datasets(batches: list[dict], c: int) -> list[int]:
     return sorted(datasets)
 
 
+def _filter_batches(batches: list[dict], ds_subset: set[int], keep: bool) -> list[dict]:
+    """Subset val batches to rows whose ``dataset_id`` is in ``ds_subset``
+    (``keep=True``) or outside it (``keep=False``).
+
+    Used for schema-specific tau: general rows vs polyabs rows. Arrays are
+    sliced on axis 0 (every per-example array leads with B); ``golds`` (the
+    per-example frozenset list) is filtered in parallel. Rows with no dataset_id
+    cannot be assigned to a schema and are dropped.
+    """
+    out: list[dict] = []
+    subset = list(ds_subset)
+    for item in batches:
+        ds = item.get("dataset_id")
+        if ds is None or len(ds) == 0:
+            continue
+        mask = np.isin(np.asarray(ds), subset)
+        if not keep:
+            mask = ~mask
+        if bool(mask.all()):
+            out.append(item)
+            continue
+        if not bool(mask.any()):
+            continue
+        new_item: dict = {}
+        for k, v in item.items():
+            if k == "golds":
+                new_item[k] = [g for g, m in zip(v, mask) if m]
+            elif isinstance(v, np.ndarray):
+                new_item[k] = v[mask]
+            else:
+                new_item[k] = v
+        out.append(new_item)
+    return out
+
+
 def _class_nll_at(batches: list[dict], temperature, c: int) -> float:
     """Mean BCE NLL of class ``c`` over the valid spans of the rows where it is
     supervised (``class_mask[:, c] == 1``), at temperature ``temperature[c]``.
@@ -287,6 +323,7 @@ def calibrate(
     tau_grid: np.ndarray = TAU_GRID,
     f_beta: float = 1.0,
     balance_datasets: bool = False,
+    polyabs_dataset_ids: set[int] | None = None,
 ) -> dict:
     """Return ``{"temperature", "thresholds", "metrics"}`` (JSON-safe).
 
@@ -324,18 +361,42 @@ def calibrate(
                 best_t = float(t)
         T_vec[c] = best_t
 
-    # Stage 2: per-class tau_c maximizing per-class F1 (T_c fixed; per-class
-    # occupancy => class c's F1 depends only on tau_c, so no class sacrifices
-    # another to free tokens). Rare classes go through the guard in
-    # _best_tau_for_class (tau cap + val-recall floor).
-    tau = np.full(num_classes, 0.5, dtype=np.float32)
-    for c in range(num_classes):
-        tau[c] = _best_tau_for_class(
-            batches, T_vec, c, tau_grid, l_max, tau, f_beta,
-            balance_datasets=balance_datasets,
-        )
+    # Schema split: general rows (non-polyabs) vs polyabs rows. tau is fitted
+    # PER SCHEMA so tau_ORGANIC_general (biomaterials/...) and
+    # tau_ORGANIC_polyabs (polymerabstracts) never compete for the same value.
+    # T_c stays pooled (temperature is a global, class-separable probability
+    # calibration; the user asked for tau separation, not T separation).
+    if polyabs_dataset_ids:
+        gen_batches = _filter_batches(batches, polyabs_dataset_ids, keep=False)
+        if not gen_batches:  # no general val rows: fall back to the full val set
+            gen_batches = batches
+        poly_batches = _filter_batches(batches, polyabs_dataset_ids, keep=True)
+    else:
+        gen_batches, poly_batches = batches, None
 
-    final_result = _result_at(batches, T_vec, tau, l_max)
+    def _fit_tau(bs: list[dict]) -> np.ndarray:
+        t = np.full(num_classes, 0.5, dtype=np.float32)
+        for c in range(num_classes):
+            t[c] = _best_tau_for_class(
+                bs, T_vec, c, tau_grid, l_max, t, f_beta,
+                balance_datasets=balance_datasets,
+            )
+        return t
+
+    # Stage 2: per-class tau_c maximizing per-class F1 (T_c fixed; per-class
+    # occupancy => class c's F1 depends only on tau_c). Rare classes go through
+    # the guard in _best_tau_for_class (tau cap + val-recall floor).
+    tau = _fit_tau(gen_batches)
+    tau_polyabs = _fit_tau(poly_batches) if poly_batches else None
+
+    # Schema-aware final metrics: general rows decoded at tau, polyabs rows at
+    # tau_polyabs (deployment-accurate summary).
+    if poly_batches:
+        pred_g, gold_g, cm_g, _ = _decode_all(gen_batches, T_vec, tau, l_max)
+        pred_p, gold_p, cm_p, _ = _decode_all(poly_batches, T_vec, tau_polyabs, l_max)
+        final_result = span_f1(pred_g + pred_p, gold_g + gold_p, cm_g + cm_p)
+    else:
+        final_result = _result_at(batches, T_vec, tau, l_max)
     per_class = final_result["per_class"]
     # Per-class F-beta at the selected tau (beta=1 reproduces f1 exactly); this
     # is the same objective the tau grid optimised when f_beta != 1.
@@ -357,7 +418,7 @@ def calibrate(
             den += n
         return num / den if den else 0.0
 
-    return {
+    result = {
         "temperature": [float(x) for x in T_vec],
         "thresholds": {cls: float(tau[i]) for i, cls in enumerate(CLASSES)},
         "metrics": {
@@ -371,6 +432,13 @@ def calibrate(
             "balance_datasets": bool(balance_datasets),
         },
     }
+    if tau_polyabs is not None:
+        # Schema-specific thresholds for polyabs rows (polymerabstracts +
+        # polydb-organic); decoding picks these over ``thresholds`` for polyabs.
+        result["thresholds_polyabs"] = {
+            cls: float(tau_polyabs[i]) for i, cls in enumerate(CLASSES)
+        }
+    return result
 
 
 def write_calibration(calib: dict, path: str | Path) -> Path:

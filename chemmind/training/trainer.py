@@ -182,7 +182,8 @@ class Trainer:
             autocast_on = self.device == "cuda"
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=autocast_on):
                 out = self.model(
-                    batch["buckets"], batch["byte_ids"], batch["seq_len"], batch["dataset_id"]
+                    batch["buckets"], batch["byte_ids"], batch["seq_len"], batch["dataset_id"],
+                    polyabs_mask=batch.get("polyabs_mask"),
                 )
                 span_loss = masked_focal_loss(
                     out.span_logits,
@@ -250,7 +251,8 @@ class Trainer:
                 batch = self._to_device(batch)
                 with torch.autocast("cuda", dtype=torch.bfloat16, enabled=autocast_on):
                     out = self.model(
-                        batch["buckets"], batch["byte_ids"], batch["seq_len"], None
+                        batch["buckets"], batch["byte_ids"], batch["seq_len"], None,
+                        polyabs_mask=batch.get("polyabs_mask"),
                     )
                 logits_np = out.span_logits.detach().float().cpu().numpy()
                 probs = logits_to_probs(out.span_logits, temperature)

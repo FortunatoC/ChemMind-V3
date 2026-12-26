@@ -18,7 +18,12 @@ from torch.utils.data import DataLoader, Dataset, RandomSampler
 
 from chemmind.config import ModelConfig, TrainConfig
 from chemmind.ingestion.pipeline import load_examples
-from chemmind.taxonomy import CLASS_TO_INDEX, NUM_CLASSES
+from chemmind.taxonomy import (
+    CLASS_TO_INDEX,
+    NUM_CLASSES,
+    is_polyabs_dataset,
+    mention_excluded,
+)
 
 
 class ExampleStore(Dataset):
@@ -160,6 +165,8 @@ def collate_fn(
     weights = torch.zeros(b, dtype=torch.float32)
     class_mask = torch.zeros(b, NUM_CLASSES, dtype=torch.float32)
     dataset_id = torch.zeros(b, dtype=torch.long)
+    polyabs_mask = torch.zeros(b, dtype=torch.bool)  # V3.5: adapter-routed rows
+    mention_excl = torch.zeros(b, dtype=torch.bool)  # V3.5: mention-loss exclusion
     gold_triples: list[frozenset] = []
 
     for i, row in enumerate(rows):
@@ -172,6 +179,8 @@ def collate_fn(
             byte_ids[i, j, : len(bb)] = torch.tensor(bb, dtype=torch.long)
         weights[i] = float(row["tier_weight"])
         dataset_id[i] = dataset_ids.get(row["dataset"], num_dataset_biases)
+        polyabs_mask[i] = is_polyabs_dataset(row["dataset"])
+        mention_excl[i] = mention_excluded(row["dataset"])
         dm = row.get("dataset_mask")
         if dm is not None and len(dm) == NUM_CLASSES:
             class_mask[i] = torch.as_tensor(dm, dtype=torch.float32)
@@ -228,7 +237,10 @@ def collate_fn(
     # mention supervision. Tokens also under a representable short span keep
     # their valid mention positive.
     protected = long_covered & ~short_covered
-    mention_mask = token_mask & ~protected
+    # V3.5: mention-excluded datasets (polydb-organic) drop out of the mentionness
+    # BCE entirely — their non-ORGANIC tokens (monomers/matrices in the same
+    # PolyDB sentences) must not be trained as mention=0 negatives.
+    mention_mask = token_mask & ~protected & ~mention_excl.unsqueeze(1)
     # Candidate spans overlapping long-covered tokens that are not themselves
     # gold spans are fragments -> ignore (would otherwise be false negatives).
     has_pos = span_targets.sum(dim=-1) > 0
@@ -248,6 +260,7 @@ def collate_fn(
         "weights": weights,
         "class_mask": class_mask,
         "dataset_id": dataset_id,
+        "polyabs_mask": polyabs_mask,
         "gold_triples": gold_triples,
     }
 

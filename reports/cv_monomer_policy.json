@@ -1,0 +1,38 @@
+{
+  "snapshot": "data/processed/s13_2026.12.26_1b4dff",
+  "model": "artifacts/releases/current/model.pt",
+  "n_train_rows": 3515,
+  "folds": 5,
+  "epochs": 2,
+  "batch_size": 64,
+  "lr": 0.002,
+  "tau": 0.5,
+  "device": "cpu",
+  "metric": "strict ORGANIC span F1 (ORGANIC pred on MONOMER span = FP)",
+  "results": {
+    "ignored": {
+      "mean_organic_f1": 0.5371920484301037,
+      "std_organic_f1": 0.11678393303048247,
+      "fold_f1s": [
+        0.6097560975609756,
+        0.56,
+        0.35146443514644354,
+        0.6915254237288135,
+        0.4732142857142857
+      ]
+    },
+    "negative": {
+      "mean_organic_f1": 0.7859597011152656,
+      "std_organic_f1": 0.06455447080030294,
+      "fold_f1s": [
+        0.7950310559006212,
+        0.8256880733944955,
+        0.6607142857142857,
+        0.8410256410256411,
+        0.8073394495412843
+      ]
+    }
+  },
+  "winner": "negative",
+  "delta_negative_minus_ignored": 0.24876765268516188
+}

@@ -1,0 +1,144 @@
+{
+  "schema": 13,
+  "snapshot": "s13_2026.12.26_1b4dff",
+  "polydb_docs_in": 1023,
+  "polydb_docs_kept": 1023,
+  "polydb_docs_discarded_dedup": 0,
+  "polydb_rows": 1031,
+  "polydb_organic_spans": 1220,
+  "polydb_ignored_spans": 535,
+  "organic_examples": [
+    {
+      "surface": "Irgacure 2959",
+      "role": "other",
+      "smiles": null,
+      "sentence": "2C and D) by using Irgacure 2959 as an initiator through exposure to UV light."
+    },
+    {
+      "surface": "MBAA",
+      "role": "crosslinker",
+      "smiles": "C=CC(=O)NCNC(=O)C=C",
+      "sentence": "The main materials used in this experiment are listed as follows: TPU pellets, PVDF powder (molecular weight 1 000 000, purity ≥ 99%), gelatin (Gel, strength ∼ 250 g Bloom, G108395, Aladdin, China), acrylamide (AM, analy"
+    },
+    {
+      "surface": "MBAA",
+      "role": "crosslinker",
+      "smiles": "C=CC(=O)NCNC(=O)C=C",
+      "sentence": "Subsequently, 8 mg of crosslinking agent MBAA and 0.4 g of photoinitiator 2‐hydroxy‐4‐(2‐hydroxyethoxy)‐2‐methylbenzophenone were added sequentially and the stirring continued for 2 h at the same speed to ensure complete"
+    },
+    {
+      "surface": "glycerol",
+      "role": "plasticizer",
+      "smiles": null,
+      "sentence": "TPS was prepared by plasticizing corn starch with glycerol and incorporating different concentrations of citric acid (0, 5, and 10 wt %)."
+    },
+    {
+      "surface": "citric acid",
+      "role": "additive",
+      "smiles": null,
+      "sentence": "The results demonstrated that the addition of citric acid altered the morphology, mechanical properties, and thermal behavior of TPS, while its effects on the PHBV/PLA/TPS blends depended strongly on blend composition."
+    },
+    {
+      "surface": "glycerol",
+      "role": "plasticizer",
+      "smiles": null,
+      "sentence": "Glycerol (99.5% purity, Scharlau) was used as the plasticizer for the preparation of thermoplastic starch (TPS)."
+    },
+    {
+      "surface": "citric acid",
+      "role": "additive",
+      "smiles": null,
+      "sentence": "Citric acid was incorporated during TPS preparation to investigate its influence on the TPS phase and the resulting properties of PHBV/PLA/TPS blends."
+    },
+    {
+      "surface": "glycerol",
+      "role": "plasticizer",
+      "smiles": null,
+      "sentence": "Subsequently, corn starch, glycerol, and citric acid were premixed and fed into an Xplore co-rotating twin-screw microcompounder (Xplore Instruments (The Netherlands)."
+    },
+    {
+      "surface": "citric acid",
+      "role": "additive",
+      "smiles": null,
+      "sentence": "TPS formulations were prepared by incorporating citric acid at three different concentrations (0, 5, and 10 wt %) based on the total starch/glycerol content."
+    },
+    {
+      "surface": "citric acid",
+      "role": "additive",
+      "smiles": null,
+      "sentence": "0 wt % citric acid."
+    }
+  ],
+  "per_dataset_rows": {
+    "bc5cdr": 4582,
+    "biomaterials": 4380,
+    "chemu": 5907,
+    "matscholar": 4410,
+    "nlm-chem": 25351,
+    "polydb-organic": 1031,
+    "polymerabstracts": 4890,
+    "sofc-exp": 862
+  },
+  "splits": {
+    "bc5cdr": {
+      "test": 455,
+      "train": 3746,
+      "val": 381
+    },
+    "biomaterials": {
+      "test": 664,
+      "train": 3021,
+      "val": 695
+    },
+    "chemu": {
+      "test": 725,
+      "train": 4546,
+      "val": 636
+    },
+    "matscholar": {
+      "test": 480,
+      "train": 3469,
+      "val": 461
+    },
+    "nlm-chem": {
+      "test": 3687,
+      "train": 17905,
+      "val": 3759
+    },
+    "polydb-organic": {
+      "train": 1031
+    },
+    "polymerabstracts": {
+      "test": 715,
+      "train": 3515,
+      "val": 660
+    },
+    "sofc-exp": {
+      "test": 86,
+      "train": 680,
+      "val": 96
+    }
+  },
+  "class_weight_suggestion": {
+    "ORGANIC": 1.198,
+    "INORGANIC": 1.166,
+    "POLYMER": 1.235,
+    "CHEM_OR_MAT": 0.5
+  },
+  "class_weight_train_span_counts": {
+    "ORGANIC": 5707,
+    "INORGANIC": 6024,
+    "POLYMER": 5376,
+    "CHEM_OR_MAT": 51047
+  },
+  "notes_it": {
+    "sintesi": "s13 = s12 (7 dataset carryover, val/test byte-identical) + polydb-organic (silver set ORGANIC da PolyDB-SFT-Open, solo train). Scopo: lift F1 ORGANIC su polymerabstracts (baseline V3.4.0 strict 0.1935) verso 0.60-0.70 SENZA perdere golden-200 (>=0.78), bc5cdr, biomaterials, nlm-chem né la velocita GPU (~3.5 ms).",
+    "dedup": "0/1023 documenti scartati dal dedup MinHash (Jaccard stimato >= 0.7 vs 177 control = polymerabstracts val+test). Atteso e non un problema: i paper di ricerca PolyDB non sovrappongono i brevi abstract di polymerabstracts. Il dedup resta una guardia contro leakage accidentale.",
+    "residue_mining": "1031 righe (tutte train) da 1023 doc polymer-relevant; 1220 span ORGANIC positivi + 535 span ignored (componenti non-organiche matrix/filler/monomer nella stessa frase neutralizzate con span_ignored=[ORGANIC], gradiente zero, per non insegnare 'matrix != ORGANIC'). 133492 frasi senza componenti organici minati scartate; 149 span oltre l_max. Ricambio: ~1.2 span ORGANIC positivi per doc.",
+    "comonomer_deviation": "DEVIATION DAL RANGE UTENTE (da documentare): il mining ORGANIC esclude monomer, repeat_unit E comonomer (EXCLUDE_ROLES). Un comonomer e chimicamente un monomero; polymerabstracts marca i suoi span MONOMER come ORGANIC-ignored, quindi minare i comonomer come ORGANIC positivo contraddirebbe quella policy e introdurrebbe supervisione contrastante sulla stessa superficie.",
+    "monomer_policy": "policy (a): MONOMER resta ORGANIC-ignored sulla head 'general' (strict-safe). CV 5-fold head-only (reports/cv_monomer_policy.json): MONOMER=0 (negative) VINCE su ignored - strict ORGANIC F1 0.786 vs 0.537 (delta +0.249; precision 0.77-0.92 vs 0.22-0.54). Policy B APPLICATA a s13 (scripts/apply_monomer_negative_policy.py): ORGANIC rimosso da span_ignored delle 697 righe train di polymerabstracts, cosi' l'adapter apprende 'monomero != ORGANIC' (ORGANIC=0). val/test byte-identical (invariato intatto); class_weight invariato (calcolato su span_labels gold); head general non toccata (canale ORGANIC detached sulle righe polyabs). polydb-organic resta neutralizzato com'era (la CV copre solo polymerabstracts).",
+    "class_weight": "Suggerimento inv-sqrt (mean 1, clamp [0.5, 2.0]): ORGANIC 1.198, INORGANIC 1.166, POLYMER 1.235, CHEM_OR_MAT 0.5. I conteggi span ORGANIC train salgono a 5707 (+1220 da polydb-organic vs s12).",
+    "invariant": "val/test dei 7 dataset carryover byte-identical a s12 (verificato in build): bc5cdr, chemu, matscholar, polymerabstracts, sofc-exp, biomaterials, nlm-chem. schema 12 -> 13. Totale 51413 righe.",
+    "leakage": "Zero leakage di test: il mining usa solo PolyDB train + conoscenza chimica generale (dizionario 205 termini organici + SMILES component). Nessuna stringa del test di polymerabstracts usata per regole/dizionari/mining."
+  }
+}

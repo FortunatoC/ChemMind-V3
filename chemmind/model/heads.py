@@ -32,3 +32,28 @@ class SpanClassifier(nn.Module):
     def forward(self, spans: torch.Tensor) -> torch.Tensor:
         """spans: (B, K, D_span) -> (B, K, C) logits."""
         return self.fc2(self.dropout(self.gelu(self.fc1(spans))))
+
+
+class PolyabsAdapter(nn.Module):
+    """V3.5 — residual bottleneck adapter for polymer-abstract ORGANIC.
+
+    Shares 100% of the ChemMindNet backbone; adds only this light head
+    (bottleneck=32 -> ~17k params). ``fc2`` is ZERO-INIT so the adapter is an
+    identity at initialization (max|polyabs - general| = 0): adding it never
+    changes V3.4.0 predictions until it is trained. Applied as a residual on the
+    general classifier's span logits for polyabs rows (see network.forward).
+    """
+
+    def __init__(self, d_span: int, num_classes: int, bottleneck: int = 32,
+                 dropout: float = 0.15):
+        super().__init__()
+        self.fc1 = nn.Linear(d_span, bottleneck)
+        self.gelu = nn.GELU()
+        self.dropout = nn.Dropout(dropout)
+        self.fc2 = nn.Linear(bottleneck, num_classes)
+        nn.init.zeros_(self.fc2.weight)
+        nn.init.zeros_(self.fc2.bias)
+
+    def forward(self, spans: torch.Tensor) -> torch.Tensor:
+        """spans: (B, K, D_span) -> (B, K, C) residual logits."""
+        return self.fc2(self.dropout(self.gelu(self.fc1(spans))))

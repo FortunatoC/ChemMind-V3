@@ -41,7 +41,7 @@ from chemmind.ingestion.pipeline import load_examples
 from chemmind.metrics import span_f1
 from chemmind.model.network import ChemMindNet
 from chemmind.training.data import ExampleStore, make_dataloader
-from chemmind.taxonomy import CLASS_TO_INDEX, CLASSES
+from chemmind.taxonomy import CLASS_TO_INDEX, CLASSES, POLYABS_DATASETS
 
 TAU_GRID_ORGANIC = (0.35, 0.45, 0.55, 0.65, 0.80)
 CALIB_ORGANIC = "ORGANIC"
@@ -78,7 +78,10 @@ def _collect_tagged(model, model_cfg, loader, device, rows):
                 k: (v.to(device) if torch.is_tensor(v) else v) for k, v in batch.items()
             }
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
-                out = model(moved["buckets"], moved["byte_ids"], moved["seq_len"], None)
+                # V3.5: route polyabs rows through the PolyabsAdapter (the batch
+                # carries polyabs_mask from collate); no-op for V3.4.0 checkpoints.
+                out = model(moved["buckets"], moved["byte_ids"], moved["seq_len"], None,
+                            polyabs_mask=moved.get("polyabs_mask"))
             items.append(
                 {
                     "logits": out.span_logits.detach().float().cpu().numpy(),
@@ -96,19 +99,33 @@ def _collect_tagged(model, model_cfg, loader, device, rows):
     return items
 
 
-def _decode_tagged(items, temperature, tau, l_max):
-    """Decode + collect (dataset, pred, gold, class_mask) per example."""
+def _decode_tagged(items, temperature, tau, l_max, tau_polyabs=None, polyabs_names=None):
+    """Decode + collect (dataset, pred, gold, class_mask) per example.
+
+    V3.5: when ``tau_polyabs`` is given, examples whose dataset is in
+    ``polyabs_names`` are decoded at the polyabs thresholds (schema-specific
+    tau_ORGANIC); the rest decode at ``tau``.
+    """
     t = np.asarray(temperature, dtype=np.float32)
+    names = polyabs_names if polyabs_names is not None else frozenset()
     tagged: list[tuple[str, frozenset, frozenset, np.ndarray]] = []
     for item in items:
         x = np.clip(item["logits"] / t, np.float32(-50.0), np.float32(50.0))
         probs = (1.0 / (1.0 + np.exp(-x))).astype(np.float32)
         per_example = decode_threshold(probs, item["span_mask"], item["seq_len"], l_max, tau)
+        need_poly = tau_polyabs is not None and any(d in names for d in item["datasets"])
+        per_example_poly = (
+            decode_threshold(probs, item["span_mask"], item["seq_len"], l_max, tau_polyabs)
+            if need_poly else None
+        )
         for j, ents in enumerate(per_example):
+            ds = item["datasets"][j]
+            use = (per_example_poly[j]
+                   if (per_example_poly is not None and ds in names) else ents)
             tagged.append(
                 (
-                    item["datasets"][j],
-                    frozenset((e.start, e.end, e.label) for e in ents),
+                    ds,
+                    frozenset((e.start, e.end, e.label) for e in use),
                     item["golds"][j],
                     item["class_mask"][j],
                 )
@@ -142,6 +159,12 @@ def _load_run(args):
     for cls, value in calib.get("thresholds", {}).items():
         if cls in CLASS_TO_INDEX:
             tau[CLASS_TO_INDEX[cls]] = float(value)
+    # V3.5: schema-specific tau — polyabs rows decode at thresholds_polyabs;
+    # old calib.json (no such key) falls back to the general thresholds.
+    tau_polyabs = tau.copy()
+    for cls, value in calib.get("thresholds_polyabs", {}).items():
+        if cls in CLASS_TO_INDEX:
+            tau_polyabs[CLASS_TO_INDEX[cls]] = float(value)
     temperature = calib.get("temperature", 1.0)
     model_cfg = ModelConfig.from_dict(meta.get("model_cfg", {}) or {})
     model = ChemMindNet(model_cfg)
@@ -150,7 +173,7 @@ def _load_run(args):
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"
     model = model.to(device)
-    return run_dir, data, model, model_cfg, device, temperature, tau
+    return run_dir, data, model, model_cfg, device, temperature, tau, tau_polyabs
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -167,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="optional JSON output path")
     args = parser.parse_args(argv)
 
-    run_dir, data, model, model_cfg, device, temperature, tau_calib = _load_run(args)
+    run_dir, data, model, model_cfg, device, temperature, tau_calib, tau_polyabs_calib = _load_run(args)
     rows = load_examples(data)
     val_rows = [r for r in rows if r.get("split") == "val"]
     test_rows = [r for r in rows if r.get("split") == "test"]
@@ -187,7 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     val_items = collect(val_rows)
 
     # ---- check 1: per-dataset TEST breakdown at calib (T, tau) -------------
-    tagged_test = _decode_tagged(test_items, temperature, tau_calib, l_max)
+    tagged_test = _decode_tagged(test_items, temperature, tau_calib, l_max,
+                                 tau_polyabs_calib, POLYABS_DATASETS)
     groups: dict[str, list] = defaultdict(list)
     for rec in tagged_test:
         groups[rec[0]].append(rec)
@@ -274,7 +298,10 @@ def main(argv: list[str] | None = None) -> int:
         for tau_org in TAU_GRID_ORGANIC:
             tau_s = tau_calib.copy()
             tau_s[org_idx] = float(tau_org)
-            tagged = _decode_tagged(items, temperature, tau_s, l_max)
+            tau_poly_s = tau_polyabs_calib.copy()
+            tau_poly_s[org_idx] = float(tau_org)
+            tagged = _decode_tagged(items, temperature, tau_s, l_max,
+                                    tau_poly_s, POLYABS_DATASETS)
             res = _f1_of(tagged)
             pc = res["per_class"][CALIB_ORGANIC]
             marker = " <- calib" if abs(tau_org - tau_calib[org_idx]) < 1e-9 else ""

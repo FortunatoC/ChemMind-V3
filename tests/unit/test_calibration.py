@@ -24,7 +24,7 @@ class StubModel:
     def eval(self):
         return self
 
-    def __call__(self, buckets, byte_ids, seq_len, dataset_id):
+    def __call__(self, buckets, byte_ids, seq_len, dataset_id, polyabs_mask=None):
         return self.out
 
 
@@ -251,7 +251,7 @@ def test_balance_datasets_tau_uses_unweighted_per_dataset_mean(monkeypatch):
         def eval(self):
             return self
 
-        def __call__(self, buckets, byte_ids, seq_len, dataset_id):
+        def __call__(self, buckets, byte_ids, seq_len, dataset_id, polyabs_mask=None):
             return next(self._it)
 
     cfg = ModelConfig(l_max=l_max, num_classes=num_classes)

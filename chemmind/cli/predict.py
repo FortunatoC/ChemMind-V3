@@ -37,7 +37,8 @@ def load_model_and_config(model_path: Path):
 
 
 def predict_text(text: str, model, model_cfg: ModelConfig, device: str, temperature: float,
-                 tau: np.ndarray, mode: str, epsilon: float | None) -> list[dict]:
+                 tau: np.ndarray, mode: str, epsilon: float | None,
+                 polyabs: bool = False) -> list[dict]:
     import torch
 
     norm = normalize_unicode(text)
@@ -74,9 +75,16 @@ def predict_text(text: str, model, model_cfg: ModelConfig, device: str, temperat
     )
     batch = {k: (v.to(device) if torch.is_tensor(v) else v) for k, v in batch.items()}
     model.eval()
+    # V3.5: --schema polyabs routes every sentence through the PolyabsAdapter
+    # (adapter trained on polymer-abstract ORGANIC); general keeps the shared
+    # SpanClassifier (V3.4.0 path).
+    polyabs_mask = None
+    if polyabs and getattr(model, "polyabs_head", None) is not None:
+        polyabs_mask = torch.ones(len(rows), dtype=torch.bool, device=device)
     with torch.no_grad():
         with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
-            out = model(batch["buckets"], batch["byte_ids"], batch["seq_len"], None)
+            out = model(batch["buckets"], batch["byte_ids"], batch["seq_len"], None,
+                        polyabs_mask=polyabs_mask)
     probs = logits_to_probs(out.span_logits, temperature)
     span_mask = out.span_mask.cpu().numpy()
     if epsilon is not None and epsilon > 0:
@@ -127,6 +135,10 @@ def main(argv: list[str] | None = None) -> int:
                             "artifacts/releases/current/calib.json; else none -> "
                             "T=1.0, tau=0.5)")
     parser.add_argument("--mode", choices=["threshold", "disjoint"], default="threshold")
+    parser.add_argument("--schema", choices=["general", "polyabs"], default="general",
+                        help="general: shared SpanClassifier (V3.4.0 path). polyabs: route "
+                             "through the PolyabsAdapter (needs use_polyabs_head=True) and "
+                             "use calib thresholds_polyabs.")
     parser.add_argument("--epsilon", type=float, default=0.0,
                         help="mentionness pruning threshold; 0.0 (default) disables "
                             "pruning for eval/predict parity (never 0.5: it nullifies "
@@ -162,12 +174,20 @@ def main(argv: list[str] | None = None) -> int:
 
     temperature = args.temperature
     tau = np.full(len(CLASS_TO_INDEX), 0.5, dtype=np.float32)
+    if args.schema == "polyabs" and getattr(model, "polyabs_head", None) is None:
+        print("error: --schema polyabs requires a model trained with "
+              "use_polyabs_head=True (this checkpoint has no PolyabsAdapter)",
+              file=sys.stderr)
+        return 2
     if calib_path is not None:
         calib = read_json(calib_path)
         if temperature is None:
             # calib["temperature"] may be a scalar or a per-class (C,) list.
             temperature = calib.get("temperature", 1.0)
-        for cls, value in calib.get("thresholds", {}).items():
+        thresholds = calib.get("thresholds", {})
+        if args.schema == "polyabs":
+            thresholds = calib.get("thresholds_polyabs", thresholds)
+        for cls, value in thresholds.items():
             if cls in CLASS_TO_INDEX:
                 tau[CLASS_TO_INDEX[cls]] = float(value)
     if temperature is None:
@@ -193,6 +213,7 @@ def main(argv: list[str] | None = None) -> int:
             predict_text(
                 text, model, model_cfg, device, temperature, tau, args.mode,
                 None if args.epsilon < 0 else args.epsilon,
+                polyabs=(args.schema == "polyabs"),
             )
         )
     print(json.dumps({"n_entities": len(all_entities), "entities": all_entities},

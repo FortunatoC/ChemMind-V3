@@ -85,6 +85,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dilations", default=None,
                         help="comma-separated ID-CNN dilations, e.g. '1,2,4,1' for the "
                              "V3.2.0 4-block backbone; default keeps ModelConfig's 1,2,4,2,1")
+    parser.add_argument("--use-polyabs-head", action="store_true",
+                        help="V3.5: add the residual PolyabsAdapter head (ORGANIC "
+                             "decoupling for polymerabstracts + polydb-organic). "
+                             "Zero-init identity at start; train on polyabs rows.")
     args = parser.parse_args(argv)
 
     bootstrap(args.seed)
@@ -114,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         train_rows = oversample_rows(train_rows, oversample)
     dataset_ids = build_dataset_ids(rows)
 
-    model_cfg = build_model_cfg(args.no_mhsa, args.dilations)
+    model_cfg = build_model_cfg(args.no_mhsa, args.dilations, args.use_polyabs_head)
 
     mode = resolve_mode(args.mode, args.run_root, args.resume)
     train_cfg = TrainConfig(
