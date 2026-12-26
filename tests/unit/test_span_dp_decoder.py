@@ -4,10 +4,12 @@ import numpy as np
 import pytest
 
 from chemmind.decoding import (
+    Entity,
     decode_disjoint,
     decode_threshold,
     dp_disjoint_reference,
     logits_to_probs,
+    merge_adjacent_entities,
     prune_spans_by_mention,
 )
 
@@ -156,3 +158,64 @@ def test_logits_to_probs_no_overflow_extreme_logits():
     assert arr[0, 0, 0] == pytest.approx(0.0, abs=1e-6)
     assert arr[0, 0, 1] == pytest.approx(1.0, abs=1e-6)
     assert arr[0, 1, 2] == pytest.approx(0.5, abs=1e-6)  # sigmoid(0) sanity
+
+
+# --- V3.6 opt-in post-decode adjacent-merge (extreme IUPAC macrocycles) -----
+def test_merge_adjacent_same_label_contiguous():
+    # A long IUPAC name decoded as contiguous same-label fragments reassembles
+    # into one entity; the merged score is the run maximum.
+    ents = [
+        Entity(0, 4, "ORGANIC", 0.6),
+        Entity(4, 8, "ORGANIC", 0.9),
+        Entity(8, 12, "ORGANIC", 0.7),
+    ]
+    assert merge_adjacent_entities(ents) == [Entity(0, 12, "ORGANIC", 0.9)]
+
+
+def test_merge_adjacent_gapped_not_merged():
+    # A gap (token 4 uncovered) breaks the run: the two entities stay separate.
+    ents = [
+        Entity(0, 4, "ORGANIC", 0.6),
+        Entity(5, 8, "ORGANIC", 0.9),
+    ]
+    assert merge_adjacent_entities(ents) == ents
+
+
+def test_merge_adjacent_different_label_not_merged():
+    # Contiguous but different labels never merge (only identical labels do).
+    ents = [
+        Entity(0, 4, "ORGANIC", 0.6),
+        Entity(4, 8, "INORGANIC", 0.9),
+    ]
+    assert merge_adjacent_entities(ents) == ents
+
+
+def test_merge_adjacent_multilabel_overlap_preserved():
+    # ORGANIC + CHEM_OR_MAT on the SAME tokens (multi-label composite) both
+    # survive: they are not a contiguous same-label run.
+    ents = [
+        Entity(0, 4, "CHEM_OR_MAT", 0.8),
+        Entity(0, 4, "ORGANIC", 0.7),
+    ]
+    out = merge_adjacent_entities(ents)
+    assert len(out) == 2
+    assert out == sorted(ents, key=lambda e: (e.start, e.end, e.label))
+
+
+def test_merge_adjacent_chain_unsorted_and_idempotent():
+    # Unsorted input is handled; a >=2 fragment chain collapses to one span and
+    # re-merging is a no-op.
+    ents = [
+        Entity(8, 12, "POLYMER", 0.5),
+        Entity(0, 4, "POLYMER", 0.7),
+        Entity(4, 8, "POLYMER", 0.9),
+    ]
+    out = merge_adjacent_entities(ents)
+    assert out == [Entity(0, 12, "POLYMER", 0.9)]
+    assert merge_adjacent_entities(out) == out
+
+
+def test_merge_adjacent_empty_and_single():
+    assert merge_adjacent_entities([]) == []
+    single = [Entity(0, 3, "ORGANIC", 0.5)]
+    assert merge_adjacent_entities(single) == single

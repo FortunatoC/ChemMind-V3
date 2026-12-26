@@ -19,6 +19,7 @@ import torch
 
 from chemmind.config import ModelConfig
 from chemmind.model.network import ChemMindNet
+from chemmind.taxonomy import CLASS_TO_INDEX
 from chemmind.training.data import collate_fn
 
 pytestmark = pytest.mark.unit
@@ -64,6 +65,32 @@ def test_polyabs_adapter_live_residual_changes_output():
         torch.nn.init.normal_(net.polyabs_head.fc2.weight, std=0.1)
         out_poly = net(buckets, byte_ids, seq_len, None, polyabs_mask=poly)
     assert not torch.allclose(out_poly.span_logits, out_gen.span_logits, atol=1e-6)
+
+
+def test_polyabs_vectorized_branch_matches_all_rows_formula():
+    """V3.6 runs the adapter on polyabs rows ONLY (index_select -> scatter). With
+    a NON-zero adapter in eval mode this must be numerically identical to the
+    V3.5 formula (adapter on all rows, residual masked by ``row``)."""
+    cfg = ModelConfig(use_polyabs_head=True, **_TINY)
+    net = ChemMindNet(cfg).eval()
+    torch.nn.init.normal_(net.polyabs_head.fc2.weight, std=0.1)  # live adapter
+    buckets, byte_ids, seq_len = _inputs(b=3, t=6)
+    poly = torch.tensor([True, False, True])
+    org = CLASS_TO_INDEX["ORGANIC"]
+    with torch.no_grad():
+        out = net(buckets, byte_ids, seq_len, None, polyabs_mask=poly)
+        # Manual V3.5 reference: adapter on ALL rows, then mask by ``row``.
+        h = net.encode(buckets, byte_ids)
+        span_feats, _ = net.spans(h, seq_len, None)
+        span_logits = net.classifier(span_feats)
+        residual = net.polyabs_head(span_feats)
+        row = poly.view(-1, 1, 1)
+        gen_org = torch.where(row, span_logits[..., org:org + 1].detach(),
+                              span_logits[..., org:org + 1])
+        base = torch.cat([span_logits[..., :org], gen_org,
+                          span_logits[..., org + 1:]], dim=-1)
+        expected = base + residual * row.to(residual.dtype)
+    assert torch.allclose(out.span_logits, expected, atol=1e-6)
 
 
 # --------------------------------------------------------------------------

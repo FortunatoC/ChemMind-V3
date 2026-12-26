@@ -20,7 +20,9 @@ def fixtures_dir() -> Path:
 @pytest.fixture
 def tiny_model_cfg() -> ModelConfig:
     """Small dims for fast CPU tests (spec dims are covered separately)."""
-    return ModelConfig(num_buckets=2000, d_w=32, d_c=24, d_h=64, len_emb_dim=8)
+    # l_max pinned to 8: the span-mask boundary tests use T=10 and need
+    # l_max <= T (prod default is 12, covered by the integration suite).
+    return ModelConfig(num_buckets=2000, d_w=32, d_c=24, d_h=64, len_emb_dim=8, l_max=8)
 
 
 @pytest.fixture

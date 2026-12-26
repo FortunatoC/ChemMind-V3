@@ -308,3 +308,36 @@ def decode(
     if mode == "disjoint":
         return decode_disjoint(probs, span_mask, seq_len, l_max)
     raise ValueError(f"unknown decode mode: {mode!r}")
+
+
+def merge_adjacent_entities(entities: list[Entity]) -> list[Entity]:
+    """Opt-in V3.6 post-decode reassembly of contiguous same-label fragments.
+
+    Extreme IUPAC macrocycles (gold ``L > L_max``) cannot be predicted as one
+    span, but the decoder frequently emits them as several *contiguous*
+    same-label fragments (a 53-token chemu name arrives as ~12-token chunks at
+    ``L_max=12``). This reassembles each run of entities that share a label and
+    are contiguous in the token sequence (``prev.end == next.start``) into a
+    single entity spanning the run; the merged score is the run maximum
+    (deterministic, adds no new information). Gapped or different-label runs are
+    left untouched, and multi-label overlaps (ORGANIC + CHEM_OR_MAT on the same
+    tokens) are preserved because only identical labels merge.
+
+    NOT applied inside :func:`decode` -- callers opt in explicitly, e.g.::
+
+        entities = merge_adjacent_entities(decode(...)[b])
+    """
+    if len(entities) <= 1:
+        return list(entities)
+    ordered = sorted(entities, key=lambda e: (e.start, e.end, e.label))
+    merged: list[Entity] = []
+    for e in ordered:
+        if merged:
+            last = merged[-1]
+            if last.label == e.label and last.end == e.start:
+                merged[-1] = Entity(
+                    last.start, e.end, last.label, max(last.score, e.score)
+                )
+                continue
+        merged.append(e)
+    return merged

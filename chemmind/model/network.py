@@ -54,6 +54,19 @@ class ChemMindNet(nn.Module):
             else None
         )
 
+    def encode(self, buckets: torch.Tensor, byte_ids: torch.Tensor) -> torch.Tensor:
+        """Backbone only: subword + char-CNN + ID-CNN context (+ MHSA) -> h (B, T, D_h).
+
+        Shared by ``forward`` (span/mention heads) and SSL pretraining
+        (``scripts/pretrain_ssl.py`` attaches a temporary prediction head on h).
+        """
+        x_sub = self.subword(buckets)
+        x_char = self.char_cnn(byte_ids)
+        h = self.context(torch.cat([x_sub, x_char], dim=-1))  # (B, T, D_h)
+        if self.mhsa is not None:
+            h = self.mhsa(h)  # (B, T, D_h) — global token mixing
+        return h
+
     def forward(
         self,
         buckets: torch.Tensor,
@@ -70,11 +83,7 @@ class ChemMindNet(nn.Module):
         so general-ORGANIC (bc5cdr/biomaterials/chemu) and polyabs-ORGANIC never
         share gradients. None / all-False => general head only (V3.4.0 path).
         """
-        x_sub = self.subword(buckets)
-        x_char = self.char_cnn(byte_ids)
-        h = self.context(torch.cat([x_sub, x_char], dim=-1))  # (B, T, D_h)
-        if self.mhsa is not None:
-            h = self.mhsa(h)  # (B, T, D_h) — global token mixing
+        h = self.encode(buckets, byte_ids)  # (B, T, D_h) backbone
         mention_logits = self.mention_head(h)
         span_feats, span_mask = self.spans(h, seq_len, dataset_id)
         span_logits = self.classifier(span_feats)
@@ -83,7 +92,6 @@ class ChemMindNet(nn.Module):
             and polyabs_mask is not None
             and bool(polyabs_mask.any())
         ):
-            residual = self.polyabs_head(span_feats)  # (B, K, C)
             org = CLASS_TO_INDEX["ORGANIC"]
             row = polyabs_mask.view(-1, 1, 1)
             # Detach general ORGANIC on polyabs rows: the ORGANIC gradient there
@@ -96,7 +104,14 @@ class ChemMindNet(nn.Module):
             base = torch.cat(
                 [span_logits[..., :org], gen_org, span_logits[..., org + 1 :]], dim=-1
             )
-            span_logits = base + residual * row.to(residual.dtype)
+            # V3.6 — adapter on POLYABS ROWS ONLY (index_select -> adapter ->
+            # scatter into a zero residual). Numerically identical to running the
+            # adapter on all rows and masking with ``row`` (the residual was
+            # already zeroed there), but the adapter skips general-row compute.
+            poly_idx = polyabs_mask.nonzero(as_tuple=True)[0]
+            resid_poly = self.polyabs_head(span_feats.index_select(0, poly_idx))
+            residual = base.new_zeros(base.shape).index_copy(0, poly_idx, resid_poly)
+            span_logits = base + residual
         return SpanOutput(
             span_logits=span_logits,
             span_mask=span_mask,

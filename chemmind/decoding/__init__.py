@@ -7,6 +7,7 @@ from chemmind.decoding.resolver import (
     decode_threshold,
     dp_disjoint_reference,
     logits_to_probs,
+    merge_adjacent_entities,
     prune_spans_by_mention,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "decode_threshold",
     "dp_disjoint_reference",
     "logits_to_probs",
+    "merge_adjacent_entities",
     "prune_spans_by_mention",
 ]

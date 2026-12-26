@@ -1,0 +1,163 @@
+"""V3.6 SSL pre-training — masked subword-bucket prediction on the shared backbone.
+
+Lever 2: lift MatScholar / sofc-exp representation quality by pre-training the
+backbone (subword hash embedding + ID-CNN char filters + dilated context) with a
+self-supervised masked-subword objective, then DISCARDING the temporary
+prediction head and keeping ONLY the backbone weights. ``chemmind-train
+--init-backbone <path>`` loads them into the supervised run. The inference
+architecture and parameter count are unchanged, so the latency/throughput
+profile is identical to a from-scratch run (~3.5ms, same sps).
+
+Task: mask random subword slots (bucket -> 0 = padding), forward the backbone to
+h (B, T, d_h), predict each masked slot's ORIGINAL bucket id from its token's h
+through a temporary ``Linear(d_h -> num_buckets)`` head; CE loss on the masked
+slots. Backbone-only state_dict (keys ``subword.* / char_cnn.* / context.* /
+mhsa.*``) is saved to ``--out``.
+
+Data: the snapshot's TRAIN split only (leak-free by construction — the val/test
+golden split and golden-200 are never touched; the ingestion-stamped ``split``
+column already excludes held-out ``test`` rows).
+
+Usage (RTX 4060):
+    uv run --no-sync python scripts/pretrain_ssl.py \
+        --data data/processed/s14_<...> --device cuda --epochs 6 --batch-size 64
+
+Smoke test on CPU:
+    uv run --no-sync python scripts/pretrain_ssl.py --data <snap> \
+        --device cpu --epochs 1 --batch-size 8 --num-workers 0 --max-rows 256 \
+        --out /tmp/ssl_smoke.pt
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from pathlib import Path
+
+import torch
+import torch.nn.functional as F
+from torch import nn
+
+# Backbone module prefixes kept after SSL (everything else — mention head, span
+# builder, classifier, polyabs adapter — is task-specific and discarded).
+_BACKBONE_PREFIXES = ("subword.", "char_cnn.", "context.", "mhsa.")
+
+
+def _mask_subwords(buckets: torch.Tensor, mask_rate: float):
+    """Mask ``mask_rate`` of the REAL subword slots (bucket > 0); padding (0)
+    stays padding. Returns ``(masked_buckets, mask, targets)`` where ``mask``
+    selects the masked slots and ``targets`` their original bucket ids."""
+    real = buckets > 0
+    if not bool(real.any()):
+        return buckets, real, buckets[real]  # empty targets -> batch skipped
+    rand = torch.rand(buckets.shape, dtype=torch.float32, device=buckets.device)
+    mask = real & (rand < mask_rate)
+    targets = buckets[mask]
+    masked = buckets.clone()
+    masked[mask] = 0
+    return masked, mask, targets
+
+
+def ssl_step(net, head, buckets, byte_ids, mask_rate):
+    """One masked-subword-prediction step. Returns None if nothing was masked."""
+    masked, mask, targets = _mask_subwords(buckets, mask_rate)
+    if targets.numel() == 0:
+        return None
+    h = net.encode(masked, byte_ids)  # (B, T, d_h)
+    logits = head(h)  # (B, T, num_buckets)
+    b_idx, t_idx, _ = torch.nonzero(mask, as_tuple=True)
+    pred = logits[b_idx, t_idx]  # (N, num_buckets)
+    return F.cross_entropy(pred, targets)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="pretrain_ssl", description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument("--data", type=Path, required=True,
+                    help="snapshot dir (its TRAIN split is used; val/test excluded)")
+    ap.add_argument("--out", type=Path, default=Path("runs/ssl_v36/ssl_backbone.pt"),
+                    help="output backbone state_dict path")
+    ap.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
+    ap.add_argument("--epochs", type=int, default=6)
+    ap.add_argument("--batch-size", type=int, default=64)
+    ap.add_argument("--mask-rate", type=float, default=0.15,
+                    help="fraction of real subword slots masked per batch")
+    ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--weight-decay", type=float, default=0.01)
+    ap.add_argument("--num-workers", type=int, default=4)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--max-rows", type=int, default=0,
+                    help="cap train rows for smoke tests (0 = all)")
+    args = ap.parse_args(argv)
+
+    torch.manual_seed(args.seed)
+    from chemmind.config import ModelConfig, TrainConfig
+    from chemmind.ingestion.pipeline import load_examples
+    from chemmind.model import ChemMindNet
+    from chemmind.training.data import (
+        ExampleStore, build_dataset_ids, make_dataloader, split_for_training,
+    )
+
+    # Backbone architecture MUST match chemmind-train defaults so --init-backbone
+    # loads cleanly (dilations/use_mhsa/polyabs are task-side, not backbone keys).
+    model_cfg = ModelConfig()
+    rows = load_examples(args.data)
+    train_rows, _ = split_for_training(rows, val_ratio=0.0, seed=args.seed)
+    if args.max_rows and args.max_rows < len(train_rows):
+        train_rows = train_rows[: args.max_rows]
+    if not train_rows:
+        print("error: no train rows in snapshot", file=sys.stderr)
+        return 2
+    dataset_ids = build_dataset_ids(train_rows)
+    store = ExampleStore(train_rows)
+    train_cfg = TrainConfig(batch_size=args.batch_size, num_workers=args.num_workers,
+                            device=args.device)
+    loader = make_dataloader(store, model_cfg, train_cfg, dataset_ids,
+                             shuffle=True, seed=args.seed, num_workers=args.num_workers)
+
+    device = train_cfg.resolved_device()
+    net = ChemMindNet(model_cfg).to(device)
+    head = nn.Linear(model_cfg.d_h, model_cfg.num_buckets).to(device)
+    opt = torch.optim.AdamW(list(net.parameters()) + list(head.parameters()),
+                            lr=args.lr, weight_decay=args.weight_decay)
+
+    head_m = sum(p.numel() for p in head.parameters()) / 1e6
+    print(f"SSL pretraining | rows={len(train_rows)} device={device} "
+          f"epochs={args.epochs} batch={args.batch_size} mask_rate={args.mask_rate}")
+    print(f"backbone d_h={model_cfg.d_h} -> temporary head Linear({model_cfg.d_h}, "
+          f"{model_cfg.num_buckets}) = {head_m:.1f}M params (discarded after SSL)")
+
+    for epoch in range(1, args.epochs + 1):
+        net.train()
+        head.train()
+        t0 = time.time()
+        run_loss = 0.0
+        n = 0
+        for batch in loader:
+            buckets = batch["buckets"].to(device, non_blocking=True)
+            byte_ids = batch["byte_ids"].to(device, non_blocking=True)
+            loss = ssl_step(net, head, buckets, byte_ids, args.mask_rate)
+            if loss is None:
+                continue
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+            run_loss += loss.item()
+            n += 1
+        avg = run_loss / max(n, 1)
+        print(f"  epoch {epoch}/{args.epochs}: loss={avg:.4f} "
+              f"({n} batches, {time.time() - t0:.1f}s)")
+
+    backbone_sd = {k: v.cpu() for k, v in net.state_dict().items()
+                   if k.startswith(_BACKBONE_PREFIXES)}
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(backbone_sd, args.out)
+    print(f"saved {len(backbone_sd)} backbone tensors -> {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

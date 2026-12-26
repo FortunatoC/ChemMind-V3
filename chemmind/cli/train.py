@@ -89,6 +89,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="V3.5: add the residual PolyabsAdapter head (ORGANIC "
                              "decoupling for polymerabstracts + polydb-organic). "
                              "Zero-init identity at start; train on polyabs rows.")
+    parser.add_argument("--init-backbone", default=None, metavar="PATH",
+                        help="V3.6: initialise the backbone (subword/char_cnn/context/"
+                             "mhsa) from an SSL pretrain state_dict "
+                             "(scripts/pretrain_ssl.py --out). Intended with "
+                             "--mode full --resume none; task heads train from "
+                             "scratch. Keys missing or shape-mismatched are skipped.")
     args = parser.parse_args(argv)
 
     bootstrap(args.seed)
@@ -164,6 +170,24 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     model = ChemMindNet(model_cfg)
+
+    if args.init_backbone is not None:
+        bb_path = Path(args.init_backbone)
+        if not bb_path.exists():
+            print(f"error: --init-backbone not found: {bb_path}", file=sys.stderr)
+            return 2
+        bb = torch_load(bb_path)
+        if isinstance(bb, dict) and isinstance(bb.get("model"), dict):
+            bb = bb["model"]  # tolerate a full checkpoint payload
+        model_sd = model.state_dict()
+        new_sd = {k: v for k, v in bb.items()
+                  if k in model_sd and model_sd[k].shape == v.shape}
+        skipped = [k for k in bb if k not in new_sd]
+        model.load_state_dict(new_sd, strict=False)
+        msg = f"init-backbone: loaded {len(new_sd)} backbone tensors from {bb_path}"
+        if skipped:
+            msg += f"; skipped {len(skipped)} (missing/shape): {skipped[:5]}"
+        print(msg)
 
     resume_path = None
     if args.resume == "none":

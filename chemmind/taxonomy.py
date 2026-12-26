@@ -31,8 +31,12 @@ SOURCE_TIER_WEIGHTS: dict[str, float] = {
     # sentences, no weak-bridge noise -> mid tier (spec: source_tier_weight 0.5).
     "biomaterials": 0.5,
     # V3.5 polydb-organic: silver ORGANIC supervision mined from PolyDB-SFT-Open
-    # (CC-BY-4.0) polymer components. Silver < gold -> tier on par with chemu.
-    "polydb-organic": 0.4,
+    # (CC-BY-4.0) polymer components. Silver < gold.
+    # V3.6: trimmed 0.4 -> 0.3 — its large ORGANIC-only silver volume was
+    # dragging the shared backbone's ORGANIC channel off biomaterials (V3.5
+    # biomaterials ORGANIC strict 0.947 -> 0.904). Pair the lower tier with
+    # ``--oversample biomaterials=2`` at train time to recover the gap.
+    "polydb-organic": 0.3,
 }
 DEFAULT_TIER_WEIGHT: float = 0.2  # unknown sources (DBs / gazetteers)
 

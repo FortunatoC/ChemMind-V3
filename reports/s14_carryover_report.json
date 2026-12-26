@@ -1,0 +1,160 @@
+{
+  "schema": 14,
+  "snapshot": "s14_2026.12.26_3142fc",
+  "built_from": "s13_2026.12.26_1b4dff",
+  "restamp": {
+    "dataset": "polydb-organic",
+    "tier_weight_from": 0.4,
+    "tier_weight_to": 0.3,
+    "restamped_rows": 1031
+  },
+  "per_dataset_rows": {
+    "bc5cdr": 4582,
+    "biomaterials": 4380,
+    "chemu": 5907,
+    "matscholar": 4410,
+    "nlm-chem": 25351,
+    "polydb-organic": 1031,
+    "polymerabstracts": 4890,
+    "sofc-exp": 862
+  },
+  "splits": {
+    "bc5cdr": {
+      "test": 455,
+      "train": 3746,
+      "val": 381
+    },
+    "biomaterials": {
+      "test": 664,
+      "train": 3021,
+      "val": 695
+    },
+    "chemu": {
+      "test": 725,
+      "train": 4546,
+      "val": 636
+    },
+    "matscholar": {
+      "test": 480,
+      "train": 3469,
+      "val": 461
+    },
+    "nlm-chem": {
+      "test": 3687,
+      "train": 17905,
+      "val": 3759
+    },
+    "polydb-organic": {
+      "train": 1031
+    },
+    "polymerabstracts": {
+      "test": 715,
+      "train": 3515,
+      "val": 660
+    },
+    "sofc-exp": {
+      "test": 86,
+      "train": 680,
+      "val": 96
+    }
+  },
+  "class_weight_suggestion": {
+    "ORGANIC": 1.198,
+    "INORGANIC": 1.166,
+    "POLYMER": 1.235,
+    "CHEM_OR_MAT": 0.5
+  },
+  "class_weight_train_span_counts": {
+    "ORGANIC": 5707,
+    "INORGANIC": 6024,
+    "POLYMER": 5376,
+    "CHEM_OR_MAT": 51047
+  },
+  "lmax_recovery_train": {
+    "bc5cdr": {
+      "total": 4366,
+      "gt_old": 21,
+      "recovered": 8,
+      "extreme": 13,
+      "extreme_spacefree": 9
+    },
+    "biomaterials": {
+      "total": 5282,
+      "gt_old": 0,
+      "recovered": 0,
+      "extreme": 0,
+      "extreme_spacefree": 0
+    },
+    "chemu": {
+      "total": 11104,
+      "gt_old": 1452,
+      "recovered": 186,
+      "extreme": 1266,
+      "extreme_spacefree": 0
+    },
+    "matscholar": {
+      "total": 13420,
+      "gt_old": 211,
+      "recovered": 97,
+      "extreme": 114,
+      "extreme_spacefree": 0
+    },
+    "nlm-chem": {
+      "total": 29248,
+      "gt_old": 349,
+      "recovered": 207,
+      "extreme": 142,
+      "extreme_spacefree": 73
+    },
+    "polydb-organic": {
+      "total": 1755,
+      "gt_old": 0,
+      "recovered": 0,
+      "extreme": 0,
+      "extreme_spacefree": 0
+    },
+    "polymerabstracts": {
+      "total": 6725,
+      "gt_old": 556,
+      "recovered": 342,
+      "extreme": 214,
+      "extreme_spacefree": 0
+    },
+    "sofc-exp": {
+      "total": 1610,
+      "gt_old": 68,
+      "recovered": 34,
+      "extreme": 34,
+      "extreme_spacefree": 25
+    }
+  },
+  "lmax_recovery_total": {
+    "total": 73510,
+    "gt_old": 2657,
+    "recovered": 874,
+    "extreme": 1783
+  },
+  "lmax_recovery_pct": 32.9,
+  "edge_checks": {
+    "cisplatin": {
+      "spans": 48,
+      "by_dataset": {
+        "bc5cdr": 32,
+        "nlm-chem": 16
+      },
+      "inorganic_supervised": 32,
+      "polymer_supervised": 0,
+      "ok": true
+    },
+    "collagen_hydroxyapatite": {
+      "collagen_polymer_spans": 282,
+      "hydroxyapatite_inorganic_spans": 136,
+      "ok": true
+    },
+    "curcumin_alginate": {
+      "cooccurrence_rows": 0,
+      "fused_spans": 0,
+      "ok": true
+    }
+  }
+}

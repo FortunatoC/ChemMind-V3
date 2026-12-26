@@ -16,7 +16,7 @@ class ModelConfig:
     d_c: int = 96  # byte-level CharCNN dim
     d_h: int = 256  # dilated context (ID-CNN) hidden dim
     dilations: tuple[int, ...] = (1, 2, 4, 1)  # V3.2.0: 4 ID-CNN blocks (proven default)
-    l_max: int = 8  # max span length (L in 1..L_max); 8 recovers long IUPAC spans (ChEMU)
+    l_max: int = 12  # max span length (L in 1..L_max); V3.6 raises 8->12 to recover long IUPAC/polymer spans (ChEMU, PolyDB). Stored checkpoints keep their own l_max via from_dict.
     len_emb_dim: int = 16  # span-length embedding dim
     num_buckets: int = 100_000  # fixed subword hash buckets (0 = padding)
     max_bytes: int = 24  # W: max UTF-8 bytes kept per token
@@ -66,6 +66,11 @@ class ModelConfig:
         # protection pass loads artifacts/releases/current with this code).
         if "use_mhsa" not in d:
             filtered["use_mhsa"] = False
+        # Backward compat: pre-V3.6.0 dicts that omit `l_max` (bare state dicts)
+        # predate the L_max=12 span builder, so pin the historical L_max=8.
+        # An explicit l_max always wins (V3.3-V3.5 releases store 8; V3.6 stores 12).
+        if "l_max" not in d:
+            filtered["l_max"] = 8
         return ModelConfig(**filtered)
 
 
