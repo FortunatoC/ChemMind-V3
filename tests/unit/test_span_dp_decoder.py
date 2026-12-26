@@ -7,6 +7,7 @@ from chemmind.decoding import (
     decode_disjoint,
     decode_threshold,
     dp_disjoint_reference,
+    logits_to_probs,
     prune_spans_by_mention,
 )
 
@@ -132,3 +133,26 @@ def test_prune_spans_by_mention_drops_low_mean():
     assert not pruned[0, 1]
     # invalid spans stay False
     assert not pruned[0, 2] or not mask[0, 2]
+
+
+def test_logits_to_probs_no_overflow_extreme_logits():
+    import warnings
+
+    import torch
+
+    # (B=1, K=2, C=4): extremes that overflow float32 exp, plus a sane 0.0.
+    logits = torch.tensor(
+        [[[-200.0, 200.0, -1e9, 1e9], [-88.0, 88.0, 0.0, -0.0]]],
+        dtype=torch.float32,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)  # overflow -> error
+        probs = logits_to_probs(logits, 1.0)
+    arr = np.asarray(probs)
+    assert arr.dtype == np.float32
+    assert not np.isnan(arr).any()
+    assert np.all((arr >= 0.0) & (arr <= 1.0))
+    # saturated extremes; the clip keeps sigmoid(-200)~0 and sigmoid(200)~1
+    assert arr[0, 0, 0] == pytest.approx(0.0, abs=1e-6)
+    assert arr[0, 0, 1] == pytest.approx(1.0, abs=1e-6)
+    assert arr[0, 1, 2] == pytest.approx(0.5, abs=1e-6)  # sigmoid(0) sanity

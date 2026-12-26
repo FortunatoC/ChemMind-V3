@@ -54,14 +54,20 @@ from chemmind.text import (
     token_features,
     tokenize,
 )
-from chemmind.taxonomy import CLASS_TO_INDEX
+from chemmind.taxonomy import CLASS_TO_INDEX, POLYABS_DATASETS
 from chemmind.training.data import collate_fn
 
 GOLDEN_DEFAULT = REPO / "data" / "benchmarks" / "pareto_golden_200.jsonl"
 
 
-def _predict_record(rec: dict, model, model_cfg, device, temperature, tau) -> list[dict]:
-    """Canonical-decode one golden record -> token-index predictions."""
+def _predict_record(rec: dict, model, model_cfg, device, temperature, tau,
+                    polyabs: bool = False) -> list[dict]:
+    """Canonical-decode one golden record -> token-index predictions.
+
+    V3.5: when the record comes from a polyabs dataset (``polymerabstracts`` /
+    ``polydb-organic``) and the model has a PolyabsAdapter, route the row through
+    the adapter, mirroring the deployment routing in ``eval_holdout_test.py``.
+    """
     import torch
 
     text = normalize_unicode(rec["text"])
@@ -89,9 +95,13 @@ def _predict_record(rec: dict, model, model_cfg, device, temperature, tau) -> li
     )
     batch = {k: (v.to(device) if torch.is_tensor(v) else v) for k, v in batch.items()}
     model.eval()
+    polyabs_mask = None
+    if polyabs and getattr(model, "polyabs_head", None) is not None:
+        polyabs_mask = torch.ones(1, dtype=torch.bool, device=device)
     with torch.no_grad():
         with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
-            out = model(batch["buckets"], batch["byte_ids"], batch["seq_len"], None)
+            out = model(batch["buckets"], batch["byte_ids"], batch["seq_len"], None,
+                        polyabs_mask=polyabs_mask)
     probs = logits_to_probs(out.span_logits, temperature)
     span_mask = out.span_mask.cpu().numpy()
     seq_len = batch["seq_len"].cpu().numpy()
@@ -154,12 +164,17 @@ def main(argv: list[str] | None = None) -> int:
 
     temperature = 1.0
     tau = np.full(len(CLASS_TO_INDEX), 0.5, dtype=np.float32)
+    tau_polyabs = tau.copy()
     if calib_path is not None and Path(calib_path).exists():
         calib = read_json(Path(calib_path))
         temperature = calib.get("temperature", 1.0)
         for cls, value in calib.get("thresholds", {}).items():
             if cls in CLASS_TO_INDEX:
                 tau[CLASS_TO_INDEX[cls]] = float(value)
+        tau_polyabs = tau.copy()
+        for cls, value in calib.get("thresholds_polyabs", {}).items():
+            if cls in CLASS_TO_INDEX:
+                tau_polyabs[CLASS_TO_INDEX[cls]] = float(value)
     else:
         print(f"[warn] no calib at {calib_path}; using T=1.0, tau=0.5", file=sys.stderr)
 
@@ -173,7 +188,10 @@ def main(argv: list[str] | None = None) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8") as fh:
         for rec in golden:
-            preds = _predict_record(rec, model, model_cfg, device, temperature, tau)
+            is_polyabs = rec.get("dataset") in POLYABS_DATASETS
+            tau_use = tau_polyabs if is_polyabs else tau
+            preds = _predict_record(rec, model, model_cfg, device, temperature,
+                                    tau_use, polyabs=is_polyabs)
             n_spans += len(preds)
             fh.write(json.dumps({"id": rec["id"], "predictions": preds},
                                 ensure_ascii=False) + "\n")

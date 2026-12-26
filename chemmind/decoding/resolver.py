@@ -52,7 +52,10 @@ def logits_to_probs(logits, temperature) -> np.ndarray:
             arr = arr / t
     else:  # per-class (C,): broadcast over the class dim
         arr = arr / t
-    return 1.0 / (1.0 + np.exp(-arr)).astype(np.float32)
+    # Stable sigmoid: float32 np.exp overflows past |x|~88.7, so clip in
+    # float64 before exp; cast the result back to float32 (B,K,C) probs.
+    clipped = np.clip(arr.astype(np.float64, copy=False), -88.0, 88.0)
+    return (1.0 / (1.0 + np.exp(-clipped))).astype(np.float32)
 
 
 def prune_spans_by_mention(

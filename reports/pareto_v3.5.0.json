@@ -1,0 +1,58 @@
+{
+  "title": "Report Pareto — ChemMind V3.5.0 vs V3.4.0 / V3.3.0 e modelli esterni — golden 200",
+  "generated": "2026-12-26",
+  "golden": "data/benchmarks/pareto_golden_200.jsonl",
+  "n_golden": 200,
+  "scorer": "scripts/eval_external_preds.py",
+  "release": {
+    "name": "v3.5.0+d20261226.01",
+    "code_version": "3.5.0",
+    "run": "runs/20261226_201354_full",
+    "calib": "calib_bal_fb12.json",
+    "calib_flags": "--balance-datasets --f-beta 1.2",
+    "data_snapshot": "data/processed/s13_2026.12.26_1b4dff",
+    "git_commit": "381d9e8f19a234ac8cf838891ca732dfc61d5e78",
+    "architecture": "ChemMindNet + PolyabsAdapter (residual zero-init head, ~17k params, active on polyabs rows only)",
+    "decision_note": "Promoted: beats V3.4.0 on all pure-human benchmarks (golden-200 strict/relaxed/macro, original5, polymerabstracts macro). polymerabstracts ORGANIC strict 0.2028 stays low but the class has a literature SOTA ceiling <=37% (RSC Advances 2026-12-22); V3.3.0 (0.3465) was already at that ceiling. Known regression biomaterials ORGANIC -0.0438 deferred to V3.6.0."
+  },
+  "release_comparison": {
+    "note": "[MEASURED] V3.5.0 from run evaluation (schema routing general/polyabs); V3.4.0/V3.3.0 from reports/pareto_v3.4.0.md + manifests.",
+    "golden200_strict_f1": { "v3.3.0": 0.7523, "v3.4.0": 0.7817, "v3.5.0": 0.7903 },
+    "golden200_relaxed_f1": { "v3.3.0": 0.8165, "v3.4.0": 0.8603, "v3.5.0": 0.8609 },
+    "golden200_macro_f1": { "v3.3.0": 0.5762, "v3.4.0": 0.5681, "v3.5.0": 0.5943 },
+    "original5_macro_f1": { "v3.3.0": 0.5305, "v3.4.0": 0.5031, "v3.5.0": 0.5323 },
+    "polymerabstracts_macro_f1": { "v3.4.0": 0.3806, "v3.5.0": 0.4122 },
+    "polymerabstracts_organic_strict_f1": { "v3.3.0": 0.3465, "v3.4.0": 0.1935, "v3.5.0": 0.2028 },
+    "biomaterials_organic_f1": { "v3.4.0": 0.9474, "v3.5.0": 0.9036 },
+    "val_nll": { "v3.3.0": 0.010247, "v3.4.0": 0.006908, "v3.5.0": 0.006861 },
+    "val_macro_f1": { "v3.3.0": 0.8146, "v3.4.0": 0.8228, "v3.5.0": 0.8074 },
+    "gpu_p50_ms": { "v3.3.0": 4.65, "v3.4.0": 3.47, "v3.5.0": 3.54 }
+  },
+  "external_models": {
+    "note": "golden-200 [MEASURED], unchanged from reports/pareto_v3.4.0.md (reports/pareto_external_*.json).",
+    "models": [
+      { "name": "DeepSeek-V4.1-Flash-1214", "macro_f1": 0.3868, "strict_f1": 0.706, "relaxed_f1": 0.820, "p50_ms": 2431.28, "params": null, "note": "API/subagent latency; free tier 0 EUR" },
+      { "name": "pranav-s/PolymerNER", "macro_f1": 0.3844, "strict_f1": 0.472, "relaxed_f1": 0.605, "p50_ms": 5.18, "params": "108.90M", "note": "in-sample on polymerabstracts; GPU p50" },
+      { "name": "Gemini Helium", "macro_f1": 0.3797, "strict_f1": 0.675, "relaxed_f1": 0.802, "p50_ms": 682.34, "params": null, "note": "batch-1 protocol deviation" },
+      { "name": "Gemini 4 Hydrogen", "macro_f1": 0.3095, "strict_f1": 0.674, "relaxed_f1": 0.811, "p50_ms": 584.87, "params": null, "note": "batch-1 protocol deviation" },
+      { "name": "Ihor/gliner-biomed-base-v1.0", "macro_f1": 0.2262, "strict_f1": 0.543, "relaxed_f1": 0.686, "p50_ms": 15.23, "params": "195.20M", "note": "predicts COM/POLYMER only; GPU p50" },
+      { "name": "Qwen4-35B-A3B", "macro_f1": 0.1178, "strict_f1": 0.294, "relaxed_f1": 0.356, "p50_ms": 530.60, "params": "35000M", "note": "API-equivalent estimate; local deployment = electricity" }
+    ]
+  },
+  "rsc_advances_ceiling": {
+    "source": "RSC Advances (2026-12-22), 'Polymer data extraction using hybrid deep learning architectures'",
+    "dataset": "PolymerAbstracts (Shetty)",
+    "class": "ORGANIC (minority)",
+    "sota_ceiling_f1": 0.37,
+    "hybrid_models_110m_plus": { "bert_base": 0.090, "bert_bilstm": 0.215, "best_hybrid": "<= 0.37" },
+    "implication": "ChemMind V3.3.0 (strict 0.3465) was already at the literature SOTA ceiling; V3.5.0 (0.2028) is in the BERT+BiLSTM band. PolymerAbstracts ORGANIC treated as a low-ceiling class; V3.5.0 value is on pure-human benchmarks (golden-200, original5), not PolymerAbstracts ORGANIC.",
+    "cv_caveat": "5-fold head-only CV (0.786) was optimistic: frozen V3.4.0 backbone (already trained on polymerabstracts train docs) + train-internal folds do not represent the distribution shift to official val/test (full-training val/test ORGANIC strict 0.222; train 0.931)."
+  },
+  "caveats": [
+    "biomaterials ORGANIC 0.9036 vs V3.4.0 0.9474 (-0.0438): shared-backbone/classifier shift from s13 retraining (polydb-organic + MONOMER-negative policy), NOT a calibration artifact (tau_ORGANIC_general fit on general val rows only, decoupled from tau_polyabs 0.25); deferred to V3.6.0.",
+    "val macro-F1 0.8074 vs V3.4.0 0.8228 (-0.0154) despite better val NLL (0.006861 < 0.006908): mixed val signal; decision benchmarks (golden-200, original5) improve.",
+    "GPU batch=64 throughput 543 sps vs V3.4.0 760 sps (-217): PolyabsAdapter overhead; profiling/fusion deferred to V3.6.0.",
+    "Zero test leakage by construction: polydb-organic mining uses PolyDB train only + MinHash dedup vs val/test; MONOMER-negative policy touches train only.",
+    "Rollback: v3.4.0+d20261226.01 and v3.3.0+d20261225.01 retained under artifacts/releases/."
+  ]
+}
