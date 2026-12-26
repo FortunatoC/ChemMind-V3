@@ -200,3 +200,73 @@ def test_calibrate_reports_f_beta_and_per_class_fbeta():
     assert result1["metrics"]["f_beta"] == 1.0
     ic = result1["metrics"]["per_class"]["INORGANIC"]
     assert ic["fbeta"] == ic["f1"]
+
+# --- V3.4: --balance-datasets tau objective -----------------------------------
+
+
+def test_balance_datasets_tau_uses_unweighted_per_dataset_mean(monkeypatch):
+    # Two val datasets both supervise ORGANIC. Dataset 0 has 10 positives with
+    # high logits + 10 negatives with low logits; dataset 1 has 1 positive with
+    # the same low logit. Pooled F1 is dominated by dataset 0 and picks tau=0.5
+    # (dropping dataset 1's single positive); the balanced mean weights both
+    # datasets equally and picks tau=0.3 (recovering dataset 1).
+    l_max, num_classes, t, k = 1, 4, 1, 1
+
+    def _make_batch(dataset_id, logit, positive):
+        span_targets = torch.zeros((1, k, num_classes), dtype=torch.float32)
+        golds = [frozenset()]
+        if positive:
+            span_targets[0, 0, 0] = 1.0  # ORGANIC
+            golds = [frozenset({(0, 1, "ORGANIC")})]
+        logits = torch.full((1, k, num_classes), -8.0)
+        logits[0, 0, 0] = logit
+        out = SpanOutput(
+            span_logits=logits,
+            span_mask=torch.ones((1, k), dtype=torch.bool),
+            mention_logits=torch.zeros((1, t, 1)),
+            l_max=l_max,
+            t=t,
+        )
+        batch = {
+            "buckets": torch.zeros((1, t, 2), dtype=torch.long),
+            "byte_ids": torch.zeros((1, t, 8), dtype=torch.long),
+            "seq_len": torch.tensor([t]),
+            "span_targets": span_targets,
+            "span_valid": torch.ones((1, k), dtype=torch.bool),
+            "class_mask": torch.ones((1, num_classes), dtype=torch.float32),
+            "dataset_id": torch.tensor([dataset_id], dtype=torch.long),
+            "gold_triples": golds,
+        }
+        return batch, out
+
+    specs = [(0, 4.0, True)] * 10 + [(0, -0.4, False)] * 10 + [(1, -0.4, True)]
+    pairs = [_make_batch(*s) for s in specs]
+    batches = [b for b, _ in pairs]
+    outputs = [o for _, o in pairs]
+
+    class SeqStubModel:
+        def __init__(self, outs):
+            self._it = iter(outs)
+
+        def eval(self):
+            return self
+
+        def __call__(self, buckets, byte_ids, seq_len, dataset_id):
+            return next(self._it)
+
+    cfg = ModelConfig(l_max=l_max, num_classes=num_classes)
+    monkeypatch.setattr(calibration, "_class_val_positives", lambda b, c: 500)
+    grid = np.array([0.3, 0.5])
+    pooled = calibrate(
+        SeqStubModel(outputs), cfg, batches, device="cpu",
+        t_grid=np.array([1.0]), tau_grid=grid, f_beta=1.0,
+    )
+    balanced = calibrate(
+        SeqStubModel(outputs), cfg, batches, device="cpu",
+        t_grid=np.array([1.0]), tau_grid=grid, f_beta=1.0,
+        balance_datasets=True,
+    )
+    assert pooled["thresholds"]["ORGANIC"] == pytest.approx(0.5)
+    assert balanced["thresholds"]["ORGANIC"] == pytest.approx(0.3)
+    assert pooled["metrics"]["balance_datasets"] is False
+    assert balanced["metrics"]["balance_datasets"] is True

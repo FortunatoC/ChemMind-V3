@@ -62,6 +62,11 @@ def collect_val_arrays(
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=autocast_on):
                 out = model(batch["buckets"], batch["byte_ids"], batch["seq_len"], None)
             logits = out.span_logits.detach().float().cpu().numpy()
+            ds = batch.get("dataset_id")
+            if ds is None:
+                ds_ids = np.zeros(len(batch["gold_triples"]), dtype=np.int64)
+            else:
+                ds_ids = ds.cpu().numpy()
             batches.append(
                 {
                     "logits": logits,
@@ -70,6 +75,7 @@ def collect_val_arrays(
                     "targets": batch["span_targets"].cpu().numpy(),
                     "valid": batch["span_valid"].cpu().numpy(),
                     "class_mask": batch["class_mask"].cpu().numpy(),
+                    "dataset_id": ds_ids,
                     "golds": batch["gold_triples"],
                 }
             )
@@ -77,21 +83,22 @@ def collect_val_arrays(
     return batches
 
 
-def _result_at(
+def _decode_all(
     batches: list[dict], temperature, tau: np.ndarray, l_max: int
-) -> dict:
-    """Decode + span_f1 at per-class temperature/thresholds; returns the full
-    span_f1 result (``per_class`` + ``macro_f1``).
+) -> tuple[list[frozenset], list[frozenset], list, list[int]]:
+    """Decode every val example once at per-class temperature/thresholds.
 
-    ``temperature`` is a scalar float or a per-class (C,) array; both broadcast
-    over the class dim of ``logits`` (B, K, C). decode_threshold uses PER-CLASS
-    token occupancy, so each class's decoded spans depend only on its own
-    (T_c, tau_c) -- classes never block one another.
+    Returns ``(predictions, golds, class_masks, dataset_ids)`` aligned by
+    example. ``temperature`` is a scalar float or a per-class (C,) array; both
+    broadcast over the class dim of ``logits`` (B, K, C). decode_threshold uses
+    PER-CLASS token occupancy, so each class's decoded spans depend only on its
+    own (T_c, tau_c) -- classes never block one another.
     """
     t = np.asarray(temperature, dtype=np.float32)
     predictions: list[frozenset] = []
     golds: list[frozenset] = []
     class_masks: list = []
+    dataset_ids: list[int] = []
     for item in batches:
         # Clip before exp(): at small T, |logits/T| can exceed ~88 and overflow
         # float32. sigmoid is 0/1 to within ~1e-21 beyond +-50, so clipping does
@@ -108,7 +115,64 @@ def _result_at(
         )
         golds.extend(item["golds"])
         class_masks.extend(item["class_mask"])  # (C,) per example
+        ds = item.get("dataset_id")
+        if ds is None:
+            dataset_ids.extend([0] * len(item["golds"]))
+        else:
+            dataset_ids.extend(int(x) for x in ds)
+    return predictions, golds, class_masks, dataset_ids
+
+
+def _result_at(
+    batches: list[dict], temperature, tau: np.ndarray, l_max: int
+) -> dict:
+    """Decode + span_f1 at per-class temperature/thresholds; returns the full
+    span_f1 result (``per_class`` + ``macro_f1``)."""
+    predictions, golds, class_masks, _ = _decode_all(batches, temperature, tau, l_max)
     return span_f1(predictions, golds, class_masks)
+
+
+def _result_at_by_dataset(
+    batches: list[dict], temperature, tau: np.ndarray, l_max: int
+) -> tuple[dict, dict[int, dict]]:
+    """Decode once and return ``(overall, {dataset_id: span_f1_result})``.
+
+    Used by ``--balance-datasets`` so each val dataset contributes equally to
+    the tau objective instead of being weighted by its row count.
+    """
+    predictions, golds, class_masks, dataset_ids = _decode_all(
+        batches, temperature, tau, l_max
+    )
+    overall = span_f1(predictions, golds, class_masks)
+    groups: dict[int, list[int]] = {}
+    for i, ds in enumerate(dataset_ids):
+        groups.setdefault(ds, []).append(i)
+    by_dataset = {
+        ds: span_f1(
+            [predictions[i] for i in idxs],
+            [golds[i] for i in idxs],
+            [class_masks[i] for i in idxs],
+        )
+        for ds, idxs in groups.items()
+    }
+    return overall, by_dataset
+
+
+def _supervised_datasets(batches: list[dict], c: int) -> list[int]:
+    """Dataset ids that supervise class ``c`` (``class_mask[:, c] == 1``) on at
+    least one val example. Datasets without supervision on ``c`` are excluded
+    from the balanced mean (they have no gold for the class)."""
+    datasets: set[int] = set()
+    for item in batches:
+        supervised = item["class_mask"][:, c] > 0.5
+        ds = item.get("dataset_id")
+        if ds is None:
+            if bool(supervised.any()):
+                datasets.add(0)
+            continue
+        for i in np.nonzero(supervised)[0]:
+            datasets.add(int(ds[i]))
+    return sorted(datasets)
 
 
 def _class_nll_at(batches: list[dict], temperature, c: int) -> float:
@@ -155,31 +219,57 @@ def _best_tau_for_class(
     l_max: int,
     tau_base: np.ndarray,
     f_beta: float = 1.0,
+    balance_datasets: bool = False,
 ) -> float:
     """tau_c maximizing class-c span F-beta on val (F1 when ``f_beta=1``;
     T_c fixed, per-class occupancy => no cross-class interference), with the
     rare-class guard documented at
     RARE_CLASS_MIN_POSITIVES. Ties resolve to the lower tau: the grid is
     ascending and ``max`` keeps the first maximum (same rule as the legacy
-    inline loop)."""
+    inline loop).
+
+    With ``balance_datasets=True`` the objective is the unweighted mean of the
+    per-dataset F-beta over the val datasets that supervise class ``c`` (e.g.
+    ORGANIC = mean of polymerabstracts and biomaterials val), so large datasets
+    cannot dominate the threshold choice.
+    """
     cls = CLASSES[c]
     rare = _class_val_positives(batches, c) < RARE_CLASS_MIN_POSITIVES
     candidates = [t for t in tau_grid if not rare or float(t) <= RARE_TAU_CAP]
     if not candidates:  # custom grid entirely above the cap: fall back to it
         candidates = list(tau_grid)
+    supervised_datasets = _supervised_datasets(batches, c) if balance_datasets else []
     scored: list[tuple[float, float, float]] = []
     for candidate in candidates:
         probe = tau_base.copy()
         probe[c] = candidate
-        pc = _result_at(batches, temperature, probe, l_max)["per_class"][cls]
-        # beta=1 scores the canonical F1 field (identical to fbeta(P,R,1));
-        # other betas recompute F-beta from the per-class precision/recall.
-        score = (
-            pc["f1"]
-            if f_beta == 1.0
-            else fbeta_score(pc["precision"], pc["recall"], f_beta)
-        )
-        scored.append((float(candidate), score, pc["recall"]))
+        if balance_datasets:
+            overall, by_dataset = _result_at_by_dataset(
+                batches, temperature, probe, l_max
+            )
+            per_dataset_scores = []
+            for ds in supervised_datasets:
+                pc = by_dataset[ds]["per_class"][cls]
+                per_dataset_scores.append(
+                    pc["f1"]
+                    if f_beta == 1.0
+                    else fbeta_score(pc["precision"], pc["recall"], f_beta)
+                )
+            score = (
+                float(np.mean(per_dataset_scores)) if per_dataset_scores else 0.0
+            )
+            recall = overall["per_class"][cls]["recall"]
+        else:
+            pc = _result_at(batches, temperature, probe, l_max)["per_class"][cls]
+            # beta=1 scores the canonical F1 field (identical to fbeta(P,R,1));
+            # other betas recompute F-beta from the per-class precision/recall.
+            score = (
+                pc["f1"]
+                if f_beta == 1.0
+                else fbeta_score(pc["precision"], pc["recall"], f_beta)
+            )
+            recall = pc["recall"]
+        scored.append((float(candidate), score, recall))
     if rare:
         feasible = [s for s in scored if s[2] >= RARE_RECALL_FLOOR]
         if feasible:
@@ -196,6 +286,7 @@ def calibrate(
     t_grid: np.ndarray = T_GRID,
     tau_grid: np.ndarray = TAU_GRID,
     f_beta: float = 1.0,
+    balance_datasets: bool = False,
 ) -> dict:
     """Return ``{"temperature", "thresholds", "metrics"}`` (JSON-safe).
 
@@ -239,7 +330,10 @@ def calibrate(
     # _best_tau_for_class (tau cap + val-recall floor).
     tau = np.full(num_classes, 0.5, dtype=np.float32)
     for c in range(num_classes):
-        tau[c] = _best_tau_for_class(batches, T_vec, c, tau_grid, l_max, tau, f_beta)
+        tau[c] = _best_tau_for_class(
+            batches, T_vec, c, tau_grid, l_max, tau, f_beta,
+            balance_datasets=balance_datasets,
+        )
 
     final_result = _result_at(batches, T_vec, tau, l_max)
     per_class = final_result["per_class"]
@@ -274,6 +368,7 @@ def calibrate(
             "nll_uncalibrated": _weighted_nll(None),
             "per_class": per_class,
             "calibrated": True,
+            "balance_datasets": bool(balance_datasets),
         },
     }
 

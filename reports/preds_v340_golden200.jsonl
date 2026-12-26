@@ -1,0 +1,200 @@
+{"id": "bc5cdr:CDR_TrainingSet.BioC:841:4:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:247:9:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:117:8:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:887:7:0", "predictions": [{"start": 14, "end": 15, "label": "CHEM_OR_MAT"}, {"start": 14, "end": 15, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:481:4:0", "predictions": [{"start": 17, "end": 18, "label": "CHEM_OR_MAT"}, {"start": 17, "end": 18, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:393:3:0", "predictions": [{"start": 9, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 9, "end": 10, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:385:6:0", "predictions": [{"start": 18, "end": 19, "label": "CHEM_OR_MAT"}, {"start": 18, "end": 19, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:279:5:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:887:5:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:247:4:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:857:5:0", "predictions": [{"start": 0, "end": 1, "label": "CHEM_OR_MAT"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:687:0:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:247:13:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:749:6:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:579:4:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:191:1:0", "predictions": [{"start": 0, "end": 1, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 1, "label": "POLYMER"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:191:0:0", "predictions": [{"start": 8, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 8, "end": 9, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:247:16:0", "predictions": [{"start": 1, "end": 2, "label": "CHEM_OR_MAT"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:385:3:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:391:0:0", "predictions": [{"start": 0, "end": 1, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 1, "label": "POLYMER"}, {"start": 13, "end": 14, "label": "CHEM_OR_MAT"}, {"start": 13, "end": 14, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:661:3:0", "predictions": [{"start": 0, "end": 2, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 2, "label": "POLYMER"}, {"start": 21, "end": 22, "label": "CHEM_OR_MAT"}, {"start": 21, "end": 22, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:751:1:0", "predictions": [{"start": 4, "end": 5, "label": "CHEM_OR_MAT"}, {"start": 4, "end": 5, "label": "POLYMER"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:117:9:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:687:6:0", "predictions": [{"start": 6, "end": 7, "label": "CHEM_OR_MAT"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:343:5:0", "predictions": [{"start": 15, "end": 16, "label": "CHEM_OR_MAT"}, {"start": 17, "end": 18, "label": "CHEM_OR_MAT"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:867:6:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:841:9:0", "predictions": [{"start": 3, "end": 4, "label": "CHEM_OR_MAT"}, {"start": 3, "end": 4, "label": "POLYMER"}, {"start": 20, "end": 21, "label": "CHEM_OR_MAT"}, {"start": 20, "end": 21, "label": "ORGANIC"}, {"start": 28, "end": 29, "label": "CHEM_OR_MAT"}, {"start": 28, "end": 29, "label": "POLYMER"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:867:12:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:579:2:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:385:4:0", "predictions": [{"start": 9, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 9, "end": 10, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:61:0:0", "predictions": [{"start": 4, "end": 5, "label": "CHEM_OR_MAT"}, {"start": 4, "end": 5, "label": "ORGANIC"}, {"start": 29, "end": 30, "label": "CHEM_OR_MAT"}, {"start": 29, "end": 30, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:749:5:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:516:0:0", "predictions": [{"start": 8, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 8, "end": 9, "label": "POLYMER"}, {"start": 10, "end": 11, "label": "CHEM_OR_MAT"}, {"start": 10, "end": 11, "label": "POLYMER"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:953:7:0", "predictions": [{"start": 7, "end": 8, "label": "CHEM_OR_MAT"}, {"start": 7, "end": 8, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:9:12:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:117:10:0", "predictions": [{"start": 13, "end": 14, "label": "CHEM_OR_MAT"}, {"start": 13, "end": 14, "label": "POLYMER"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:935:4:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:953:5:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:291:0:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:867:10:0", "predictions": [{"start": 8, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 8, "end": 9, "label": "POLYMER"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:546:0:0", "predictions": [{"start": 0, "end": 1, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 1, "label": "POLYMER"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:289:3:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:385:2:0", "predictions": [{"start": 1, "end": 2, "label": "CHEM_OR_MAT"}, {"start": 1, "end": 2, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:939:0:0", "predictions": [{"start": 8, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 8, "end": 9, "label": "ORGANIC"}, {"start": 29, "end": 30, "label": "CHEM_OR_MAT"}, {"start": 29, "end": 30, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:543:8:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:555:9:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:247:1:0", "predictions": [{"start": 3, "end": 4, "label": "CHEM_OR_MAT"}, {"start": 3, "end": 4, "label": "ORGANIC"}, {"start": 6, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 6, "end": 9, "label": "ORGANIC"}, {"start": 10, "end": 13, "label": "CHEM_OR_MAT"}, {"start": 10, "end": 13, "label": "ORGANIC"}, {"start": 15, "end": 16, "label": "CHEM_OR_MAT"}, {"start": 17, "end": 19, "label": "CHEM_OR_MAT"}, {"start": 17, "end": 19, "label": "INORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:555:13:0", "predictions": []}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:995:6:0", "predictions": [{"start": 2, "end": 3, "label": "CHEM_OR_MAT"}, {"start": 2, "end": 3, "label": "ORGANIC"}]}
+{"id": "bc5cdr:CDR_TrainingSet.BioC:547:1:0", "predictions": []}
+{"id": "chemu:1211:5:0", "predictions": [{"start": 9, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 9, "end": 10, "label": "POLYMER"}, {"start": 11, "end": 12, "label": "CHEM_OR_MAT"}, {"start": 11, "end": 12, "label": "ORGANIC"}, {"start": 26, "end": 28, "label": "CHEM_OR_MAT"}, {"start": 26, "end": 28, "label": "INORGANIC"}]}
+{"id": "chemu:0471:4:0", "predictions": [{"start": 0, "end": 2, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0065:1:0", "predictions": [{"start": 16, "end": 18, "label": "CHEM_OR_MAT"}, {"start": 73, "end": 78, "label": "CHEM_OR_MAT"}, {"start": 86, "end": 87, "label": "CHEM_OR_MAT"}, {"start": 86, "end": 87, "label": "INORGANIC"}, {"start": 95, "end": 103, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0929:6:0", "predictions": [{"start": 7, "end": 8, "label": "CHEM_OR_MAT"}, {"start": 13, "end": 16, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:1079:3:0", "predictions": []}
+{"id": "chemu:0242:15:0", "predictions": []}
+{"id": "chemu:0705:1:0", "predictions": [{"start": 0, "end": 4, "label": "CHEM_OR_MAT"}, {"start": 12, "end": 18, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0131:0:0", "predictions": []}
+{"id": "chemu:1104:1:0", "predictions": [{"start": 36, "end": 38, "label": "CHEM_OR_MAT"}, {"start": 39, "end": 41, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0521:1:0", "predictions": [{"start": 34, "end": 36, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:1288:5:0", "predictions": [{"start": 15, "end": 17, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:1267:4:0", "predictions": []}
+{"id": "chemu:0638:3:0", "predictions": [{"start": 9, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 9, "end": 10, "label": "INORGANIC"}]}
+{"id": "chemu:1158:2:0", "predictions": [{"start": 0, "end": 1, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 1, "label": "ORGANIC"}]}
+{"id": "chemu:0360:0:0", "predictions": []}
+{"id": "chemu:1499:0:0", "predictions": []}
+{"id": "chemu:0118:5:0", "predictions": []}
+{"id": "chemu:0065:3:0", "predictions": [{"start": 23, "end": 24, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:1416:1:0", "predictions": [{"start": 16, "end": 21, "label": "CHEM_OR_MAT"}, {"start": 31, "end": 32, "label": "CHEM_OR_MAT"}, {"start": 43, "end": 45, "label": "CHEM_OR_MAT"}, {"start": 43, "end": 45, "label": "POLYMER"}, {"start": 64, "end": 66, "label": "CHEM_OR_MAT"}, {"start": 64, "end": 66, "label": "INORGANIC"}]}
+{"id": "chemu:0368:5:0", "predictions": [{"start": 7, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 7, "end": 9, "label": "INORGANIC"}, {"start": 17, "end": 19, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0502:5:0", "predictions": []}
+{"id": "chemu:0131:1:0", "predictions": []}
+{"id": "chemu:0376:4:0", "predictions": [{"start": 9, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 9, "end": 10, "label": "POLYMER"}, {"start": 21, "end": 23, "label": "CHEM_OR_MAT"}, {"start": 21, "end": 23, "label": "INORGANIC"}]}
+{"id": "chemu:0200:1:0", "predictions": [{"start": 9, "end": 11, "label": "CHEM_OR_MAT"}, {"start": 43, "end": 44, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0705:3:0", "predictions": [{"start": 17, "end": 19, "label": "CHEM_OR_MAT"}, {"start": 17, "end": 19, "label": "ORGANIC"}, {"start": 24, "end": 25, "label": "CHEM_OR_MAT"}, {"start": 24, "end": 25, "label": "ORGANIC"}]}
+{"id": "chemu:0495:3:0", "predictions": [{"start": 1, "end": 2, "label": "CHEM_OR_MAT"}, {"start": 1, "end": 2, "label": "POLYMER"}, {"start": 4, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 4, "end": 10, "label": "ORGANIC"}]}
+{"id": "chemu:0929:22:0", "predictions": []}
+{"id": "chemu:1293:3:0", "predictions": [{"start": 32, "end": 33, "label": "CHEM_OR_MAT"}, {"start": 32, "end": 33, "label": "POLYMER"}, {"start": 36, "end": 37, "label": "CHEM_OR_MAT"}, {"start": 36, "end": 37, "label": "INORGANIC"}, {"start": 36, "end": 37, "label": "POLYMER"}, {"start": 41, "end": 43, "label": "CHEM_OR_MAT"}, {"start": 41, "end": 43, "label": "INORGANIC"}]}
+{"id": "chemu:0638:6:0", "predictions": [{"start": 14, "end": 15, "label": "CHEM_OR_MAT"}, {"start": 24, "end": 26, "label": "CHEM_OR_MAT"}, {"start": 24, "end": 26, "label": "INORGANIC"}]}
+{"id": "chemu:0311:15:0", "predictions": [{"start": 20, "end": 21, "label": "CHEM_OR_MAT"}, {"start": 21, "end": 22, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0660:3:0", "predictions": []}
+{"id": "chemu:0625:1:0", "predictions": [{"start": 16, "end": 24, "label": "CHEM_OR_MAT"}, {"start": 53, "end": 58, "label": "CHEM_OR_MAT"}, {"start": 53, "end": 58, "label": "POLYMER"}, {"start": 77, "end": 79, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0362:7:0", "predictions": []}
+{"id": "chemu:1424:0:0", "predictions": []}
+{"id": "chemu:0471:7:0", "predictions": [{"start": 5, "end": 7, "label": "CHEM_OR_MAT"}, {"start": 5, "end": 7, "label": "INORGANIC"}, {"start": 10, "end": 11, "label": "CHEM_OR_MAT"}, {"start": 12, "end": 13, "label": "CHEM_OR_MAT"}, {"start": 12, "end": 13, "label": "ORGANIC"}, {"start": 21, "end": 22, "label": "CHEM_OR_MAT"}, {"start": 21, "end": 22, "label": "POLYMER"}]}
+{"id": "chemu:1491:3:0", "predictions": []}
+{"id": "chemu:1446:5:0", "predictions": [{"start": 6, "end": 7, "label": "CHEM_OR_MAT"}, {"start": 6, "end": 7, "label": "ORGANIC"}, {"start": 10, "end": 11, "label": "CHEM_OR_MAT"}, {"start": 10, "end": 11, "label": "INORGANIC"}]}
+{"id": "chemu:1371:1:0", "predictions": [{"start": 13, "end": 21, "label": "CHEM_OR_MAT"}, {"start": 36, "end": 37, "label": "CHEM_OR_MAT"}, {"start": 36, "end": 37, "label": "POLYMER"}]}
+{"id": "chemu:0118:7:0", "predictions": []}
+{"id": "chemu:1243:3:0", "predictions": []}
+{"id": "chemu:0311:23:0", "predictions": [{"start": 10, "end": 12, "label": "CHEM_OR_MAT"}, {"start": 10, "end": 12, "label": "ORGANIC"}]}
+{"id": "chemu:1079:0:0", "predictions": [{"start": 35, "end": 36, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0443:3:0", "predictions": [{"start": 10, "end": 12, "label": "CHEM_OR_MAT"}, {"start": 75, "end": 76, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0311:16:0", "predictions": [{"start": 8, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 8, "end": 10, "label": "ORGANIC"}]}
+{"id": "chemu:0929:9:0", "predictions": []}
+{"id": "chemu:0705:2:0", "predictions": [{"start": 12, "end": 17, "label": "CHEM_OR_MAT"}, {"start": 28, "end": 29, "label": "CHEM_OR_MAT"}, {"start": 37, "end": 42, "label": "CHEM_OR_MAT"}, {"start": 37, "end": 42, "label": "ORGANIC"}, {"start": 43, "end": 44, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:0484:2:0", "predictions": [{"start": 3, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 20, "end": 22, "label": "CHEM_OR_MAT"}, {"start": 20, "end": 22, "label": "INORGANIC"}, {"start": 30, "end": 31, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:1358:0:0", "predictions": []}
+{"id": "chemu:1469:2:0", "predictions": [{"start": 2, "end": 3, "label": "CHEM_OR_MAT"}]}
+{"id": "chemu:1104:6:0", "predictions": [{"start": 11, "end": 13, "label": "CHEM_OR_MAT"}, {"start": 14, "end": 19, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:2008:0:0", "predictions": [{"start": 5, "end": 6, "label": "CHEM_OR_MAT"}, {"start": 7, "end": 8, "label": "CHEM_OR_MAT"}, {"start": 7, "end": 8, "label": "POLYMER"}]}
+{"id": "matscholar:train:3887:0:0", "predictions": [{"start": 1, "end": 5, "label": "CHEM_OR_MAT"}, {"start": 6, "end": 7, "label": "CHEM_OR_MAT"}, {"start": 6, "end": 7, "label": "INORGANIC"}]}
+{"id": "matscholar:train:2439:0:0", "predictions": [{"start": 15, "end": 17, "label": "CHEM_OR_MAT"}, {"start": 18, "end": 19, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:607:0:0", "predictions": []}
+{"id": "matscholar:train:4191:0:0", "predictions": [{"start": 12, "end": 15, "label": "CHEM_OR_MAT"}, {"start": 12, "end": 15, "label": "POLYMER"}]}
+{"id": "matscholar:train:4257:0:0", "predictions": [{"start": 6, "end": 9, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:128:0:0", "predictions": []}
+{"id": "matscholar:train:2042:0:0", "predictions": [{"start": 32, "end": 33, "label": "CHEM_OR_MAT"}, {"start": 32, "end": 33, "label": "POLYMER"}]}
+{"id": "matscholar:train:500:0:0", "predictions": [{"start": 2, "end": 4, "label": "CHEM_OR_MAT"}, {"start": 2, "end": 4, "label": "INORGANIC"}, {"start": 5, "end": 6, "label": "CHEM_OR_MAT"}, {"start": 17, "end": 18, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:1182:0:0", "predictions": [{"start": 5, "end": 6, "label": "CHEM_OR_MAT"}, {"start": 5, "end": 6, "label": "POLYMER"}, {"start": 23, "end": 26, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:4397:0:0", "predictions": [{"start": 6, "end": 7, "label": "POLYMER"}, {"start": 11, "end": 13, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:2401:0:0", "predictions": []}
+{"id": "matscholar:train:2737:0:0", "predictions": [{"start": 7, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 11, "end": 12, "label": "CHEM_OR_MAT"}, {"start": 11, "end": 12, "label": "POLYMER"}, {"start": 17, "end": 19, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:2221:0:0", "predictions": []}
+{"id": "matscholar:train:1353:0:0", "predictions": []}
+{"id": "matscholar:train:1973:0:0", "predictions": []}
+{"id": "matscholar:train:873:0:0", "predictions": []}
+{"id": "matscholar:train:3368:0:0", "predictions": []}
+{"id": "matscholar:train:701:0:0", "predictions": [{"start": 10, "end": 12, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:4000:0:0", "predictions": []}
+{"id": "matscholar:train:3783:0:0", "predictions": []}
+{"id": "matscholar:train:3077:0:0", "predictions": []}
+{"id": "matscholar:train:2720:0:0", "predictions": [{"start": 7, "end": 9, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:762:0:0", "predictions": [{"start": 0, "end": 1, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:878:0:0", "predictions": []}
+{"id": "matscholar:train:3711:0:0", "predictions": [{"start": 2, "end": 5, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:2939:0:0", "predictions": [{"start": 8, "end": 10, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:1704:0:0", "predictions": [{"start": 24, "end": 26, "label": "CHEM_OR_MAT"}, {"start": 27, "end": 28, "label": "CHEM_OR_MAT"}, {"start": 27, "end": 28, "label": "INORGANIC"}, {"start": 29, "end": 30, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:2206:0:0", "predictions": [{"start": 7, "end": 8, "label": "CHEM_OR_MAT"}, {"start": 15, "end": 16, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:1691:0:0", "predictions": [{"start": 9, "end": 10, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:2096:0:0", "predictions": [{"start": 9, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 9, "end": 10, "label": "POLYMER"}, {"start": 11, "end": 13, "label": "CHEM_OR_MAT"}, {"start": 11, "end": 13, "label": "POLYMER"}]}
+{"id": "matscholar:train:4126:0:0", "predictions": []}
+{"id": "matscholar:train:331:0:0", "predictions": [{"start": 1, "end": 4, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:3214:0:0", "predictions": [{"start": 6, "end": 7, "label": "CHEM_OR_MAT"}, {"start": 8, "end": 9, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:2201:0:0", "predictions": []}
+{"id": "matscholar:train:412:0:0", "predictions": []}
+{"id": "matscholar:train:3432:0:0", "predictions": [{"start": 17, "end": 20, "label": "CHEM_OR_MAT"}, {"start": 25, "end": 28, "label": "CHEM_OR_MAT"}, {"start": 33, "end": 34, "label": "CHEM_OR_MAT"}, {"start": 39, "end": 40, "label": "CHEM_OR_MAT"}, {"start": 39, "end": 40, "label": "POLYMER"}]}
+{"id": "matscholar:train:2832:0:0", "predictions": [{"start": 15, "end": 17, "label": "CHEM_OR_MAT"}, {"start": 33, "end": 36, "label": "CHEM_OR_MAT"}, {"start": 33, "end": 36, "label": "POLYMER"}, {"start": 38, "end": 40, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:814:0:0", "predictions": [{"start": 3, "end": 4, "label": "CHEM_OR_MAT"}, {"start": 3, "end": 4, "label": "INORGANIC"}, {"start": 5, "end": 7, "label": "CHEM_OR_MAT"}, {"start": 9, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 9, "end": 10, "label": "INORGANIC"}]}
+{"id": "matscholar:train:3423:0:0", "predictions": [{"start": 3, "end": 4, "label": "CHEM_OR_MAT"}, {"start": 3, "end": 4, "label": "POLYMER"}]}
+{"id": "matscholar:train:2730:0:0", "predictions": []}
+{"id": "matscholar:train:2608:0:0", "predictions": []}
+{"id": "matscholar:train:1667:0:0", "predictions": []}
+{"id": "matscholar:train:3094:0:0", "predictions": []}
+{"id": "matscholar:train:3063:0:0", "predictions": [{"start": 20, "end": 21, "label": "CHEM_OR_MAT"}, {"start": 26, "end": 28, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:149:0:0", "predictions": []}
+{"id": "matscholar:train:4147:0:0", "predictions": [{"start": 0, "end": 5, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 5, "label": "POLYMER"}]}
+{"id": "matscholar:train:1257:0:0", "predictions": [{"start": 8, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 8, "end": 9, "label": "POLYMER"}]}
+{"id": "matscholar:train:656:0:0", "predictions": [{"start": 3, "end": 5, "label": "CHEM_OR_MAT"}]}
+{"id": "matscholar:train:1574:0:0", "predictions": [{"start": 6, "end": 8, "label": "CHEM_OR_MAT"}, {"start": 11, "end": 12, "label": "CHEM_OR_MAT"}, {"start": 11, "end": 12, "label": "INORGANIC"}]}
+{"id": "polymerabstracts:train:25:3:0", "predictions": [{"start": 34, "end": 35, "label": "POLYMER"}, {"start": 36, "end": 37, "label": "CHEM_OR_MAT"}, {"start": 36, "end": 37, "label": "POLYMER"}, {"start": 39, "end": 42, "label": "CHEM_OR_MAT"}, {"start": 39, "end": 42, "label": "POLYMER"}, {"start": 43, "end": 44, "label": "CHEM_OR_MAT"}]}
+{"id": "polymerabstracts:train:628:5:0", "predictions": [{"start": 0, "end": 1, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 1, "label": "INORGANIC"}]}
+{"id": "polymerabstracts:train:261:2:0", "predictions": [{"start": 6, "end": 7, "label": "CHEM_OR_MAT"}, {"start": 6, "end": 7, "label": "POLYMER"}, {"start": 31, "end": 32, "label": "CHEM_OR_MAT"}, {"start": 31, "end": 32, "label": "POLYMER"}, {"start": 33, "end": 34, "label": "CHEM_OR_MAT"}, {"start": 33, "end": 34, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:91:0:0", "predictions": [{"start": 5, "end": 10, "label": "CHEM_OR_MAT"}, {"start": 5, "end": 10, "label": "POLYMER"}, {"start": 11, "end": 12, "label": "CHEM_OR_MAT"}, {"start": 11, "end": 12, "label": "POLYMER"}, {"start": 16, "end": 17, "label": "CHEM_OR_MAT"}, {"start": 16, "end": 17, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:460:7:0", "predictions": [{"start": 4, "end": 5, "label": "CHEM_OR_MAT"}, {"start": 4, "end": 5, "label": "POLYMER"}, {"start": 6, "end": 7, "label": "CHEM_OR_MAT"}, {"start": 6, "end": 7, "label": "ORGANIC"}, {"start": 21, "end": 22, "label": "CHEM_OR_MAT"}]}
+{"id": "polymerabstracts:train:608:6:0", "predictions": []}
+{"id": "polymerabstracts:train:159:2:0", "predictions": []}
+{"id": "polymerabstracts:train:456:4:0", "predictions": []}
+{"id": "polymerabstracts:train:456:0:0", "predictions": [{"start": 0, "end": 2, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 2, "label": "POLYMER"}, {"start": 3, "end": 4, "label": "CHEM_OR_MAT"}, {"start": 3, "end": 4, "label": "POLYMER"}, {"start": 41, "end": 48, "label": "CHEM_OR_MAT"}, {"start": 41, "end": 48, "label": "POLYMER"}, {"start": 49, "end": 54, "label": "CHEM_OR_MAT"}, {"start": 49, "end": 54, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:515:0:0", "predictions": [{"start": 90, "end": 91, "label": "CHEM_OR_MAT"}, {"start": 98, "end": 99, "label": "POLYMER"}, {"start": 118, "end": 119, "label": "CHEM_OR_MAT"}, {"start": 118, "end": 119, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:54:5:0", "predictions": []}
+{"id": "polymerabstracts:train:341:9:0", "predictions": [{"start": 7, "end": 8, "label": "CHEM_OR_MAT"}]}
+{"id": "polymerabstracts:train:569:6:0", "predictions": [{"start": 11, "end": 12, "label": "CHEM_OR_MAT"}]}
+{"id": "polymerabstracts:train:10:4:0", "predictions": []}
+{"id": "polymerabstracts:train:208:1:0", "predictions": [{"start": 6, "end": 8, "label": "POLYMER"}, {"start": 9, "end": 14, "label": "CHEM_OR_MAT"}, {"start": 35, "end": 36, "label": "CHEM_OR_MAT"}, {"start": 35, "end": 36, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:91:1:0", "predictions": []}
+{"id": "polymerabstracts:train:557:3:0", "predictions": [{"start": 1, "end": 7, "label": "CHEM_OR_MAT"}, {"start": 1, "end": 7, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:358:5:0", "predictions": [{"start": 3, "end": 4, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:637:0:0", "predictions": [{"start": 26, "end": 28, "label": "CHEM_OR_MAT"}, {"start": 26, "end": 28, "label": "ORGANIC"}, {"start": 29, "end": 30, "label": "CHEM_OR_MAT"}, {"start": 32, "end": 35, "label": "CHEM_OR_MAT"}]}
+{"id": "polymerabstracts:train:410:6:0", "predictions": []}
+{"id": "polymerabstracts:train:202:5:0", "predictions": []}
+{"id": "polymerabstracts:train:37:3:0", "predictions": [{"start": 19, "end": 22, "label": "CHEM_OR_MAT"}, {"start": 19, "end": 22, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:489:0:0", "predictions": [{"start": 3, "end": 4, "label": "CHEM_OR_MAT"}, {"start": 3, "end": 4, "label": "ORGANIC"}]}
+{"id": "polymerabstracts:train:261:0:0", "predictions": [{"start": 11, "end": 12, "label": "CHEM_OR_MAT"}, {"start": 13, "end": 15, "label": "CHEM_OR_MAT"}, {"start": 13, "end": 15, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:500:4:0", "predictions": []}
+{"id": "polymerabstracts:train:102:3:0", "predictions": [{"start": 23, "end": 24, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:358:1:0", "predictions": [{"start": 0, "end": 1, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 1, "label": "POLYMER"}, {"start": 2, "end": 3, "label": "POLYMER"}, {"start": 11, "end": 12, "label": "CHEM_OR_MAT"}]}
+{"id": "polymerabstracts:train:526:7:0", "predictions": []}
+{"id": "polymerabstracts:train:274:5:0", "predictions": []}
+{"id": "polymerabstracts:train:529:5:0", "predictions": [{"start": 18, "end": 19, "label": "CHEM_OR_MAT"}, {"start": 18, "end": 19, "label": "INORGANIC"}]}
+{"id": "polymerabstracts:train:193:9:0", "predictions": []}
+{"id": "polymerabstracts:train:628:3:0", "predictions": [{"start": 3, "end": 4, "label": "CHEM_OR_MAT"}, {"start": 3, "end": 4, "label": "INORGANIC"}, {"start": 9, "end": 13, "label": "CHEM_OR_MAT"}, {"start": 31, "end": 36, "label": "CHEM_OR_MAT"}]}
+{"id": "polymerabstracts:train:384:0:0", "predictions": [{"start": 5, "end": 6, "label": "CHEM_OR_MAT"}]}
+{"id": "polymerabstracts:train:631:7:0", "predictions": []}
+{"id": "polymerabstracts:train:621:0:0", "predictions": [{"start": 10, "end": 11, "label": "CHEM_OR_MAT"}, {"start": 10, "end": 11, "label": "POLYMER"}, {"start": 12, "end": 13, "label": "CHEM_OR_MAT"}, {"start": 12, "end": 13, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:28:4:0", "predictions": []}
+{"id": "polymerabstracts:train:442:5:0", "predictions": []}
+{"id": "polymerabstracts:train:261:4:0", "predictions": [{"start": 6, "end": 7, "label": "CHEM_OR_MAT"}, {"start": 6, "end": 7, "label": "POLYMER"}, {"start": 8, "end": 9, "label": "CHEM_OR_MAT"}, {"start": 8, "end": 9, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:567:0:0", "predictions": []}
+{"id": "polymerabstracts:train:54:7:0", "predictions": [{"start": 5, "end": 6, "label": "CHEM_OR_MAT"}]}
+{"id": "polymerabstracts:train:102:0:0", "predictions": []}
+{"id": "polymerabstracts:train:617:0:0", "predictions": []}
+{"id": "polymerabstracts:train:39:5:0", "predictions": []}
+{"id": "polymerabstracts:train:524:3:0", "predictions": [{"start": 0, "end": 3, "label": "CHEM_OR_MAT"}, {"start": 0, "end": 3, "label": "POLYMER"}, {"start": 7, "end": 8, "label": "CHEM_OR_MAT"}, {"start": 7, "end": 8, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:113:3:0", "predictions": [{"start": 5, "end": 6, "label": "CHEM_OR_MAT"}, {"start": 5, "end": 6, "label": "POLYMER"}, {"start": 7, "end": 8, "label": "CHEM_OR_MAT"}, {"start": 7, "end": 8, "label": "POLYMER"}, {"start": 9, "end": 12, "label": "CHEM_OR_MAT"}, {"start": 9, "end": 12, "label": "INORGANIC"}]}
+{"id": "polymerabstracts:train:441:0:0", "predictions": [{"start": 10, "end": 11, "label": "CHEM_OR_MAT"}, {"start": 10, "end": 11, "label": "POLYMER"}, {"start": 18, "end": 19, "label": "CHEM_OR_MAT"}, {"start": 18, "end": 19, "label": "POLYMER"}, {"start": 21, "end": 24, "label": "CHEM_OR_MAT"}, {"start": 21, "end": 24, "label": "POLYMER"}, {"start": 25, "end": 26, "label": "CHEM_OR_MAT"}, {"start": 25, "end": 26, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:384:9:0", "predictions": []}
+{"id": "polymerabstracts:train:333:5:0", "predictions": []}
+{"id": "polymerabstracts:train:154:3:0", "predictions": [{"start": 17, "end": 18, "label": "CHEM_OR_MAT"}, {"start": 17, "end": 18, "label": "POLYMER"}, {"start": 35, "end": 36, "label": "CHEM_OR_MAT"}, {"start": 35, "end": 36, "label": "POLYMER"}]}
+{"id": "polymerabstracts:train:341:0:0", "predictions": [{"start": 16, "end": 17, "label": "CHEM_OR_MAT"}, {"start": 16, "end": 17, "label": "POLYMER"}]}

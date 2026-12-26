@@ -1,0 +1,1439 @@
+{
+  "title": "Report Pareto — ChemMind V3.4.0 vs V3.3.0 e modelli esterni — golden 200",
+  "generated": "2026-12-26T16:42:19Z",
+  "golden": "data/benchmarks/pareto_golden_200.jsonl",
+  "n_golden": 200,
+  "scorer": "scripts/eval_external_preds.py",
+  "release": {
+    "name": "v3.4.0+d20261226.01",
+    "code_version": "3.4.0",
+    "run": "runs/20261226_163521_full",
+    "calib": "calib_bal_fb1.2.json",
+    "data_snapshot": "data/processed/s12_2026.12.26_81735a",
+    "decision_note": "Promoted despite original5 macro-F1 0.5031 < V3.3.0 0.5305; documented exception driven entirely by polymerabstracts ORGANIC F1 0.1935 vs 0.3465."
+  },
+  "status": {
+    "models_complete": 8,
+    "models_total": 8,
+    "measurement_rows": 12,
+    "device_rows_distinct": [
+      "CPU",
+      "GPU RTX 4060"
+    ],
+    "batch_deviation": [
+      "Gemini Helium",
+      "Gemini 4 Hydrogen"
+    ],
+    "in_sample_marker": {
+      "pranav-s/PolymerNER": [
+        "polymerabstracts"
+      ]
+    }
+  },
+  "gpu_benchmark": {
+    "gpu": "NVIDIA GeForce RTX 4060 8 GB",
+    "warmup": "untimed warmup before timed loop",
+    "sync": "torch.cuda.synchronize() before/after each timing (run_external_pareto) or around forward (bench_pareto)",
+    "gpu_power_w_assumption": 115.0,
+    "cpu_power_w_assumption": 35.0,
+    "v340_s11_cpu": {
+      "latency_p50_ms": 7.98,
+      "latency_p95_ms": 33.42,
+      "mean_latency_ms": 14.18,
+      "throughput_sentences_per_sec": 94.46,
+      "cost_eur_per_100k": 0.025,
+      "s11_original5_macro_f1": 0.5009,
+      "s11_overall_macro_f1": 0.7754,
+      "peak_rss_mb": 2912.7
+    },
+    "v340_s11_gpu": {
+      "latency_p50_ms": 3.47,
+      "latency_p95_ms": 5.09,
+      "mean_latency_ms": 3.64,
+      "throughput_sentences_per_sec": 760.12,
+      "cost_eur_per_100k": 0.01,
+      "s11_original5_macro_f1": 0.5031,
+      "s11_overall_macro_f1": 0.7758,
+      "peak_rss_mb": 2658.5
+    }
+  },
+  "quality_metric_notes": {
+    "strict": "exact token boundary match",
+    "relaxed": "token-overlap greedy one-to-one match",
+    "mapped": "class_mask fairness remapping to CHEM_OR_MAT on bc5cdr/chemu/matscholar",
+    "polymerner_fix": "pre-fix strict F1 0.0904 was a token-classification parsing/mapping bug; post-fix strict F1 0.4721"
+  },
+  "models": [
+    {
+      "key": "v340_cpu",
+      "name": "ChemMind V3.4.0 (CPU)",
+      "device": "cpu",
+      "source_eval": "reports/pareto_external_v340_golden200.json",
+      "source_preds": "reports/preds_v340_golden200.jsonl",
+      "quality": {
+        "macro_f1": 0.5681,
+        "strict": {
+          "precision": 0.8249,
+          "recall": 0.7427,
+          "f1": 0.7817,
+          "tp": null,
+          "fp": null,
+          "fn": null
+        },
+        "relaxed": {
+          "precision": 0.9078,
+          "recall": 0.8174,
+          "f1": 0.8603
+        },
+        "mapped_macro_f1": 0.5676,
+        "mapped_chem_or_mat": {
+          "precision": 0.6351,
+          "recall": 0.7283,
+          "f1": 0.6785
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.1818,
+          "INORGANIC": 0.7273,
+          "POLYMER": 0.6829,
+          "CHEM_OR_MAT": 0.6802
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.8919,
+              "recall": 0.8049,
+              "f1": 0.8462
+            },
+            "relaxed": {
+              "precision": 0.9189,
+              "recall": 0.8293,
+              "f1": 0.8718
+            },
+            "mapped_macro_f1": 0.2115,
+            "chem_or_mat_f1": 0.8462
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.7424,
+              "recall": 0.7313,
+              "f1": 0.7368
+            },
+            "relaxed": {
+              "precision": 0.8939,
+              "recall": 0.8806,
+              "f1": 0.8872
+            },
+            "mapped_macro_f1": 0.1842,
+            "chem_or_mat_f1": 0.7368
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.8302,
+              "recall": 0.6875,
+              "f1": 0.7521
+            },
+            "relaxed": {
+              "precision": 0.9245,
+              "recall": 0.7656,
+              "f1": 0.8376
+            },
+            "mapped_macro_f1": 0.188,
+            "chem_or_mat_f1": 0.7521
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.8689,
+              "recall": 0.7681,
+              "f1": 0.8154
+            },
+            "relaxed": {
+              "precision": 0.9016,
+              "recall": 0.7971,
+              "f1": 0.8462
+            },
+            "mapped_macro_f1": 0.4577,
+            "chem_or_mat_f1": 0.8154
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 7.98,
+        "latency_p95_ms": 33.42,
+        "mean_latency_ms": 14.18,
+        "parse_errors": null,
+        "parse_error_rate": null,
+        "total_input_tokens": null,
+        "total_output_tokens": null,
+        "total_reasoning_tokens": null,
+        "tokens_per_sentence": null,
+        "cost_eur_per_100k": 0.025,
+        "params_m": 16.46,
+        "throughput_sentences_per_sec": 94.46,
+        "throughput_docs_per_sec": 11.81,
+        "s11_original5_macro_f1": 0.5009,
+        "s11_overall_macro_f1": 0.7754,
+        "peak_rss_mb": 2912.7,
+        "bench_source": "reports/pareto_bench_v340_cpu.json"
+      },
+      "notes": [
+        "quality on golden-200; efficiency on s11 CPU benchmark",
+        "CPU latency/cost row; quality same deterministic predictions as GPU"
+      ]
+    },
+    {
+      "key": "v340_gpu",
+      "name": "ChemMind V3.4.0 (GPU RTX 4060)",
+      "device": "cuda",
+      "source_eval": "reports/pareto_external_v340_golden200.json",
+      "source_preds": "reports/preds_v340_golden200.jsonl",
+      "quality": {
+        "macro_f1": 0.5681,
+        "strict": {
+          "precision": 0.8249,
+          "recall": 0.7427,
+          "f1": 0.7817,
+          "tp": null,
+          "fp": null,
+          "fn": null
+        },
+        "relaxed": {
+          "precision": 0.9078,
+          "recall": 0.8174,
+          "f1": 0.8603
+        },
+        "mapped_macro_f1": 0.5676,
+        "mapped_chem_or_mat": {
+          "precision": 0.6351,
+          "recall": 0.7283,
+          "f1": 0.6785
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.1818,
+          "INORGANIC": 0.7273,
+          "POLYMER": 0.6829,
+          "CHEM_OR_MAT": 0.6802
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.8919,
+              "recall": 0.8049,
+              "f1": 0.8462
+            },
+            "relaxed": {
+              "precision": 0.9189,
+              "recall": 0.8293,
+              "f1": 0.8718
+            },
+            "mapped_macro_f1": 0.2115,
+            "chem_or_mat_f1": 0.8462
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.7424,
+              "recall": 0.7313,
+              "f1": 0.7368
+            },
+            "relaxed": {
+              "precision": 0.8939,
+              "recall": 0.8806,
+              "f1": 0.8872
+            },
+            "mapped_macro_f1": 0.1842,
+            "chem_or_mat_f1": 0.7368
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.8302,
+              "recall": 0.6875,
+              "f1": 0.7521
+            },
+            "relaxed": {
+              "precision": 0.9245,
+              "recall": 0.7656,
+              "f1": 0.8376
+            },
+            "mapped_macro_f1": 0.188,
+            "chem_or_mat_f1": 0.7521
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.8689,
+              "recall": 0.7681,
+              "f1": 0.8154
+            },
+            "relaxed": {
+              "precision": 0.9016,
+              "recall": 0.7971,
+              "f1": 0.8462
+            },
+            "mapped_macro_f1": 0.4577,
+            "chem_or_mat_f1": 0.8154
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 3.47,
+        "latency_p95_ms": 5.09,
+        "mean_latency_ms": 3.64,
+        "parse_errors": null,
+        "parse_error_rate": null,
+        "total_input_tokens": null,
+        "total_output_tokens": null,
+        "total_reasoning_tokens": null,
+        "tokens_per_sentence": null,
+        "cost_eur_per_100k": 0.01,
+        "params_m": 16.46,
+        "throughput_sentences_per_sec": 760.12,
+        "throughput_docs_per_sec": 95.01,
+        "s11_original5_macro_f1": 0.5031,
+        "s11_overall_macro_f1": 0.7758,
+        "peak_rss_mb": 2658.5,
+        "bench_source": "reports/pareto_bench_v340_gpu.json"
+      },
+      "notes": [
+        "quality on golden-200; efficiency on s11 CUDA benchmark",
+        "release promoted with documented exception on original5 (polymerabstracts ORGANIC)"
+      ]
+    },
+    {
+      "key": "v330_cpu",
+      "name": "ChemMind V3.3.0 (CPU)",
+      "device": "cpu",
+      "source_eval": "reports/pareto_external_v330_golden200.json",
+      "source_preds": "reports/preds_v330_golden200.jsonl",
+      "quality": {
+        "macro_f1": 0.5762,
+        "strict": {
+          "precision": 0.841,
+          "recall": 0.6805,
+          "f1": 0.7523,
+          "tp": 164,
+          "fp": 31,
+          "fn": 77
+        },
+        "relaxed": {
+          "precision": 0.9128,
+          "recall": 0.7386,
+          "f1": 0.8165,
+          "tp": 178,
+          "fp": 17,
+          "fn": 63
+        },
+        "mapped_macro_f1": 0.5762,
+        "mapped_chem_or_mat": {
+          "precision": 0.6649,
+          "recall": 0.6793,
+          "f1": 0.672
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.3077,
+          "INORGANIC": 0.6,
+          "POLYMER": 0.725,
+          "CHEM_OR_MAT": 0.672
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.8108,
+              "recall": 0.7317,
+              "f1": 0.7692
+            },
+            "relaxed": {
+              "precision": 0.8649,
+              "recall": 0.7805,
+              "f1": 0.8205
+            },
+            "mapped_macro_f1": 0.1923,
+            "chem_or_mat_f1": 0.7692
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.807,
+              "recall": 0.6866,
+              "f1": 0.7419
+            },
+            "relaxed": {
+              "precision": 0.9298,
+              "recall": 0.791,
+              "f1": 0.8548
+            },
+            "mapped_macro_f1": 0.1855,
+            "chem_or_mat_f1": 0.7419
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.8913,
+              "recall": 0.6406,
+              "f1": 0.7455
+            },
+            "relaxed": {
+              "precision": 0.9565,
+              "recall": 0.6875,
+              "f1": 0.8
+            },
+            "mapped_macro_f1": 0.1864,
+            "chem_or_mat_f1": 0.7455
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.8545,
+              "recall": 0.6812,
+              "f1": 0.7581
+            },
+            "relaxed": {
+              "precision": 0.8909,
+              "recall": 0.7101,
+              "f1": 0.7903
+            },
+            "mapped_macro_f1": 0.4748,
+            "chem_or_mat_f1": 0.2667
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 8.96,
+        "latency_p95_ms": 146.31,
+        "mean_latency_ms": 32.82,
+        "parse_errors": null,
+        "parse_error_rate": null,
+        "total_input_tokens": null,
+        "total_output_tokens": null,
+        "total_reasoning_tokens": null,
+        "tokens_per_sentence": null,
+        "cost_eur_per_100k": 0.031,
+        "params_m": 16.46,
+        "throughput_sentences_per_sec": 75.59,
+        "throughput_docs_per_sec": 9.45,
+        "s11_original5_macro_f1": 0.5305,
+        "s11_overall_macro_f1": 0.7828,
+        "peak_rss_mb": 3016.8,
+        "bench_source": "reports/pareto_bench.json"
+      },
+      "notes": [
+        "quality on golden-200; efficiency on s11 CPU benchmark"
+      ]
+    },
+    {
+      "key": "v330_gpu",
+      "name": "ChemMind V3.3.0 (GPU RTX 4060)",
+      "device": "cuda",
+      "source_eval": "reports/pareto_external_v330_golden200.json",
+      "source_preds": "reports/preds_v330_golden200.jsonl",
+      "quality": {
+        "macro_f1": 0.5762,
+        "strict": {
+          "precision": 0.841,
+          "recall": 0.6805,
+          "f1": 0.7523,
+          "tp": 164,
+          "fp": 31,
+          "fn": 77
+        },
+        "relaxed": {
+          "precision": 0.9128,
+          "recall": 0.7386,
+          "f1": 0.8165,
+          "tp": 178,
+          "fp": 17,
+          "fn": 63
+        },
+        "mapped_macro_f1": 0.5762,
+        "mapped_chem_or_mat": {
+          "precision": 0.6649,
+          "recall": 0.6793,
+          "f1": 0.672
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.3077,
+          "INORGANIC": 0.6,
+          "POLYMER": 0.725,
+          "CHEM_OR_MAT": 0.672
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.8108,
+              "recall": 0.7317,
+              "f1": 0.7692
+            },
+            "relaxed": {
+              "precision": 0.8649,
+              "recall": 0.7805,
+              "f1": 0.8205
+            },
+            "mapped_macro_f1": 0.1923,
+            "chem_or_mat_f1": 0.7692
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.807,
+              "recall": 0.6866,
+              "f1": 0.7419
+            },
+            "relaxed": {
+              "precision": 0.9298,
+              "recall": 0.791,
+              "f1": 0.8548
+            },
+            "mapped_macro_f1": 0.1855,
+            "chem_or_mat_f1": 0.7419
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.8913,
+              "recall": 0.6406,
+              "f1": 0.7455
+            },
+            "relaxed": {
+              "precision": 0.9565,
+              "recall": 0.6875,
+              "f1": 0.8
+            },
+            "mapped_macro_f1": 0.1864,
+            "chem_or_mat_f1": 0.7455
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.8545,
+              "recall": 0.6812,
+              "f1": 0.7581
+            },
+            "relaxed": {
+              "precision": 0.8909,
+              "recall": 0.7101,
+              "f1": 0.7903
+            },
+            "mapped_macro_f1": 0.4748,
+            "chem_or_mat_f1": 0.2667
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 4.65,
+        "latency_p95_ms": 7.0,
+        "mean_latency_ms": 4.84,
+        "parse_errors": null,
+        "parse_error_rate": null,
+        "total_input_tokens": null,
+        "total_output_tokens": null,
+        "total_reasoning_tokens": null,
+        "tokens_per_sentence": null,
+        "cost_eur_per_100k": 0.012,
+        "params_m": 16.46,
+        "throughput_sentences_per_sec": 647.36,
+        "throughput_docs_per_sec": 80.92,
+        "s11_original5_macro_f1": 0.5303,
+        "s11_overall_macro_f1": 0.783,
+        "peak_rss_mb": 2647.5,
+        "bench_source": "reports/pareto_bench_v330_gpu.json"
+      },
+      "notes": [
+        "quality on golden-200 (same predictions, deterministic model); efficiency on s11 GPU benchmark"
+      ]
+    },
+    {
+      "key": "deepseek",
+      "name": "DeepSeek-V4.1-Flash-1214",
+      "device": "api/subagent",
+      "source_eval": "reports/pareto_external_deepseek_v41_flash.json",
+      "source_preds": "reports/preds_deepseek_v41_flash.jsonl",
+      "quality": {
+        "macro_f1": 0.3868,
+        "strict": {
+          "precision": 0.6188,
+          "recall": 0.8216,
+          "f1": 0.7059,
+          "tp": 198,
+          "fp": 122,
+          "fn": 43
+        },
+        "relaxed": {
+          "precision": 0.7188,
+          "recall": 0.9544,
+          "f1": 0.82,
+          "tp": 230,
+          "fp": 90,
+          "fn": 11
+        },
+        "mapped_macro_f1": 0.4061,
+        "mapped_chem_or_mat": {
+          "precision": 0.5837,
+          "recall": 0.7011,
+          "f1": 0.637
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.1875,
+          "INORGANIC": 0.0,
+          "POLYMER": 0.8,
+          "CHEM_OR_MAT": 0.5596
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.907,
+              "recall": 0.9512,
+              "f1": 0.9286
+            },
+            "relaxed": {
+              "precision": 0.9302,
+              "recall": 0.9756,
+              "f1": 0.9524
+            },
+            "mapped_macro_f1": 0.2321,
+            "chem_or_mat_f1": 0.9286
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.6875,
+              "recall": 0.8209,
+              "f1": 0.7483
+            },
+            "relaxed": {
+              "precision": 0.75,
+              "recall": 0.8955,
+              "f1": 0.8163
+            },
+            "mapped_macro_f1": 0.1871,
+            "chem_or_mat_f1": 0.5143
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.4795,
+              "recall": 0.5469,
+              "f1": 0.5109
+            },
+            "relaxed": {
+              "precision": 0.8356,
+              "recall": 0.9531,
+              "f1": 0.8905
+            },
+            "mapped_macro_f1": 0.1277,
+            "chem_or_mat_f1": 0.5185
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.5565,
+              "recall": 1.0,
+              "f1": 0.715
+            },
+            "relaxed": {
+              "precision": 0.5565,
+              "recall": 1.0,
+              "f1": 0.715
+            },
+            "mapped_macro_f1": 0.2469,
+            "chem_or_mat_f1": 0.0
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 2431.28,
+        "latency_p95_ms": 4898.88,
+        "mean_latency_ms": 2293.04,
+        "parse_errors": 0,
+        "parse_error_rate": 0.0,
+        "total_input_tokens": 165518,
+        "total_output_tokens": 9035,
+        "total_reasoning_tokens": 65817,
+        "tokens_per_sentence": 1201.85,
+        "cost_eur_per_100k": 0.0,
+        "params_m": null
+      },
+      "notes": [
+        "clean context-free OpenCode subagent; 8 batches of 25 tasks; latency/tokens include subagent overhead; real free-tier cost 0 EUR; placeholder notional 961.48 EUR/100k at 1 EUR/1M tokens"
+      ]
+    },
+    {
+      "key": "gemini_helium",
+      "name": "Gemini Helium (batch-1)",
+      "device": "api/batch",
+      "source_eval": "reports/pareto_external_gemini_helium.json",
+      "source_preds": "reports/preds_gemini_helium.jsonl",
+      "quality": {
+        "macro_f1": 0.3797,
+        "strict": {
+          "precision": 0.65,
+          "recall": 0.7012,
+          "f1": 0.6747,
+          "tp": 169,
+          "fp": 91,
+          "fn": 72
+        },
+        "relaxed": {
+          "precision": 0.7731,
+          "recall": 0.834,
+          "f1": 0.8024,
+          "tp": 201,
+          "fp": 59,
+          "fn": 40
+        },
+        "mapped_macro_f1": 0.3797,
+        "mapped_chem_or_mat": {
+          "precision": 0.6514,
+          "recall": 0.6196,
+          "f1": 0.6351
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.0625,
+          "INORGANIC": 0.0,
+          "POLYMER": 0.8211,
+          "CHEM_OR_MAT": 0.6351
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.973,
+              "recall": 0.878,
+              "f1": 0.9231
+            },
+            "relaxed": {
+              "precision": 0.973,
+              "recall": 0.878,
+              "f1": 0.9231
+            },
+            "mapped_macro_f1": 0.2308,
+            "chem_or_mat_f1": 0.9231
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.7222,
+              "recall": 0.7761,
+              "f1": 0.7482
+            },
+            "relaxed": {
+              "precision": 0.7361,
+              "recall": 0.791,
+              "f1": 0.7626
+            },
+            "mapped_macro_f1": 0.1871,
+            "chem_or_mat_f1": 0.7482
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.3939,
+              "recall": 0.4062,
+              "f1": 0.4
+            },
+            "relaxed": {
+              "precision": 0.8485,
+              "recall": 0.875,
+              "f1": 0.8615
+            },
+            "mapped_macro_f1": 0.1,
+            "chem_or_mat_f1": 0.4
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.6471,
+              "recall": 0.7971,
+              "f1": 0.7143
+            },
+            "relaxed": {
+              "precision": 0.6588,
+              "recall": 0.8116,
+              "f1": 0.7273
+            },
+            "mapped_macro_f1": 0.2209,
+            "chem_or_mat_f1": 0.0
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 682.34,
+        "latency_p95_ms": 682.34,
+        "mean_latency_ms": 682.34,
+        "parse_errors": 0,
+        "parse_error_rate": 0.0,
+        "total_input_tokens": 67464,
+        "total_output_tokens": 5997,
+        "total_reasoning_tokens": 0,
+        "tokens_per_sentence": 367.31,
+        "cost_eur_per_100k": 293.84,
+        "params_m": null
+      },
+      "notes": [
+        "batched-1 request deviation from per-sentence protocol; per-sentence amortized latency/tokens; promotion cost placeholder flat 1 EUR/1M tokens; thinking off"
+      ]
+    },
+    {
+      "key": "gemini_4h",
+      "name": "Gemini 4 Hydrogen (batch-1)",
+      "device": "api/batch",
+      "source_eval": "reports/pareto_external_gemini_4_hydrogen.json",
+      "source_preds": "reports/preds_gemini_4_hydrogen.jsonl",
+      "quality": {
+        "macro_f1": 0.3095,
+        "strict": {
+          "precision": 0.6232,
+          "recall": 0.7344,
+          "f1": 0.6743,
+          "tp": 177,
+          "fp": 107,
+          "fn": 64
+        },
+        "relaxed": {
+          "precision": 0.75,
+          "recall": 0.8838,
+          "f1": 0.8114,
+          "tp": 213,
+          "fp": 71,
+          "fn": 28
+        },
+        "mapped_macro_f1": 0.3249,
+        "mapped_chem_or_mat": {
+          "precision": 0.5973,
+          "recall": 0.7174,
+          "f1": 0.6519
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.0,
+          "INORGANIC": 0.0,
+          "POLYMER": 0.6476,
+          "CHEM_OR_MAT": 0.5904
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.9429,
+              "recall": 0.8049,
+              "f1": 0.8684
+            },
+            "relaxed": {
+              "precision": 0.9429,
+              "recall": 0.8049,
+              "f1": 0.8684
+            },
+            "mapped_macro_f1": 0.2171,
+            "chem_or_mat_f1": 0.8684
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.7273,
+              "recall": 0.8358,
+              "f1": 0.7778
+            },
+            "relaxed": {
+              "precision": 0.7532,
+              "recall": 0.8657,
+              "f1": 0.8056
+            },
+            "mapped_macro_f1": 0.1944,
+            "chem_or_mat_f1": 0.7778
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.4658,
+              "recall": 0.5312,
+              "f1": 0.4964
+            },
+            "relaxed": {
+              "precision": 0.8219,
+              "recall": 0.9375,
+              "f1": 0.8759
+            },
+            "mapped_macro_f1": 0.1241,
+            "chem_or_mat_f1": 0.0
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.5455,
+              "recall": 0.7826,
+              "f1": 0.6429
+            },
+            "relaxed": {
+              "precision": 0.6263,
+              "recall": 0.8986,
+              "f1": 0.7381
+            },
+            "mapped_macro_f1": 0.2557,
+            "chem_or_mat_f1": 0.375
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 584.87,
+        "latency_p95_ms": 584.87,
+        "mean_latency_ms": 584.87,
+        "parse_errors": 0,
+        "parse_error_rate": 0.0,
+        "total_input_tokens": 67464,
+        "total_output_tokens": 6921,
+        "total_reasoning_tokens": 5096,
+        "tokens_per_sentence": 397.4,
+        "cost_eur_per_100k": 317.92,
+        "params_m": null
+      },
+      "notes": [
+        "batched-1 request deviation from per-sentence protocol; per-sentence amortized latency/tokens; placeholder flat 1 EUR/1M tokens; thinking off"
+      ]
+    },
+    {
+      "key": "gliner_cpu",
+      "name": "Ihor/gliner-biomed-base-v1.0 (CPU)",
+      "device": "cpu",
+      "source_eval": "reports/pareto_external_gliner_biomed.json",
+      "source_preds": "reports/preds_gliner_biomed.jsonl",
+      "quality": {
+        "macro_f1": 0.2262,
+        "strict": {
+          "precision": 0.435,
+          "recall": 0.722,
+          "f1": 0.5429,
+          "tp": 174,
+          "fp": 226,
+          "fn": 67
+        },
+        "relaxed": {
+          "precision": 0.55,
+          "recall": 0.9129,
+          "f1": 0.6864,
+          "tp": 220,
+          "fp": 180,
+          "fn": 21
+        },
+        "mapped_macro_f1": 0.2325,
+        "mapped_chem_or_mat": {
+          "precision": 0.3654,
+          "recall": 0.7011,
+          "f1": 0.4804
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.0,
+          "INORGANIC": 0.0,
+          "POLYMER": 0.4494,
+          "CHEM_OR_MAT": 0.4553
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.5781,
+              "recall": 0.9024,
+              "f1": 0.7048
+            },
+            "relaxed": {
+              "precision": 0.5938,
+              "recall": 0.9268,
+              "f1": 0.7238
+            },
+            "mapped_macro_f1": 0.1762,
+            "chem_or_mat_f1": 0.7048
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.4021,
+              "recall": 0.5821,
+              "f1": 0.4756
+            },
+            "relaxed": {
+              "precision": 0.567,
+              "recall": 0.8209,
+              "f1": 0.6707
+            },
+            "mapped_macro_f1": 0.1189,
+            "chem_or_mat_f1": 0.4625
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.44,
+              "recall": 0.6875,
+              "f1": 0.5366
+            },
+            "relaxed": {
+              "precision": 0.6,
+              "recall": 0.9375,
+              "f1": 0.7317
+            },
+            "mapped_macro_f1": 0.1341,
+            "chem_or_mat_f1": 0.469
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.3885,
+              "recall": 0.7826,
+              "f1": 0.5192
+            },
+            "relaxed": {
+              "precision": 0.482,
+              "recall": 0.971,
+              "f1": 0.6442
+            },
+            "mapped_macro_f1": 0.1556,
+            "chem_or_mat_f1": 0.1731
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 72.84,
+        "latency_p95_ms": 94.45,
+        "mean_latency_ms": 75.51,
+        "parse_errors": 0,
+        "parse_error_rate": 0.0,
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "total_reasoning_tokens": 0,
+        "tokens_per_sentence": 0.0,
+        "cost_eur_per_100k": 0.176,
+        "params_m": 195.2
+      },
+      "notes": [
+        "local HF GLiNER; CPU electricity estimate 35 W, 0.3 EUR/kWh, 8 sentences/abstract"
+      ]
+    },
+    {
+      "key": "gliner_gpu",
+      "name": "Ihor/gliner-biomed-base-v1.0 (GPU RTX 4060)",
+      "device": "cuda",
+      "source_eval": "reports/pareto_external_gliner_biomed_gpu.json",
+      "source_preds": "reports/preds_gliner_biomed_gpu.jsonl",
+      "quality": {
+        "macro_f1": 0.2262,
+        "strict": {
+          "precision": 0.435,
+          "recall": 0.722,
+          "f1": 0.5429,
+          "tp": 174,
+          "fp": 226,
+          "fn": 67
+        },
+        "relaxed": {
+          "precision": 0.55,
+          "recall": 0.9129,
+          "f1": 0.6864,
+          "tp": 220,
+          "fp": 180,
+          "fn": 21
+        },
+        "mapped_macro_f1": 0.2325,
+        "mapped_chem_or_mat": {
+          "precision": 0.3654,
+          "recall": 0.7011,
+          "f1": 0.4804
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.0,
+          "INORGANIC": 0.0,
+          "POLYMER": 0.4494,
+          "CHEM_OR_MAT": 0.4553
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.5781,
+              "recall": 0.9024,
+              "f1": 0.7048
+            },
+            "relaxed": {
+              "precision": 0.5938,
+              "recall": 0.9268,
+              "f1": 0.7238
+            },
+            "mapped_macro_f1": 0.1762,
+            "chem_or_mat_f1": 0.7048
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.4021,
+              "recall": 0.5821,
+              "f1": 0.4756
+            },
+            "relaxed": {
+              "precision": 0.567,
+              "recall": 0.8209,
+              "f1": 0.6707
+            },
+            "mapped_macro_f1": 0.1189,
+            "chem_or_mat_f1": 0.4625
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.44,
+              "recall": 0.6875,
+              "f1": 0.5366
+            },
+            "relaxed": {
+              "precision": 0.6,
+              "recall": 0.9375,
+              "f1": 0.7317
+            },
+            "mapped_macro_f1": 0.1341,
+            "chem_or_mat_f1": 0.469
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.3885,
+              "recall": 0.7826,
+              "f1": 0.5192
+            },
+            "relaxed": {
+              "precision": 0.482,
+              "recall": 0.971,
+              "f1": 0.6442
+            },
+            "mapped_macro_f1": 0.1556,
+            "chem_or_mat_f1": 0.1731
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 15.23,
+        "latency_p95_ms": 17.68,
+        "mean_latency_ms": 15.54,
+        "parse_errors": 0,
+        "parse_error_rate": 0.0,
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "total_reasoning_tokens": 0,
+        "tokens_per_sentence": 0.0,
+        "cost_eur_per_100k": 0.119,
+        "params_m": 195.2
+      },
+      "notes": [
+        "local HF GLiNER; untimed warmup + torch.cuda.synchronize; GPU electricity estimate 115 W, 0.3 EUR/kWh, 8 sentences/abstract"
+      ]
+    },
+    {
+      "key": "polymerner_cpu",
+      "name": "pranav-s/PolymerNER (CPU)",
+      "device": "cpu",
+      "source_eval": "reports/pareto_external_polymerner.json",
+      "source_preds": "reports/preds_polymerner.jsonl",
+      "quality": {
+        "macro_f1": 0.3844,
+        "strict": {
+          "precision": 0.6544,
+          "recall": 0.3693,
+          "f1": 0.4721,
+          "tp": 89,
+          "fp": 47,
+          "fn": 152
+        },
+        "relaxed": {
+          "precision": 0.8382,
+          "recall": 0.473,
+          "f1": 0.6048,
+          "tp": 114,
+          "fp": 22,
+          "fn": 127
+        },
+        "mapped_macro_f1": 0.3957,
+        "mapped_chem_or_mat": {
+          "precision": 0.5375,
+          "recall": 0.2337,
+          "f1": 0.3258
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.0,
+          "INORGANIC": 0.4615,
+          "POLYMER": 0.7957,
+          "CHEM_OR_MAT": 0.2805
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 1.0,
+              "recall": 0.0732,
+              "f1": 0.1364
+            },
+            "relaxed": {
+              "precision": 1.0,
+              "recall": 0.0732,
+              "f1": 0.1364
+            },
+            "mapped_macro_f1": 0.0341,
+            "chem_or_mat_f1": 0.093
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.7826,
+              "recall": 0.2687,
+              "f1": 0.4
+            },
+            "relaxed": {
+              "precision": 0.8696,
+              "recall": 0.2985,
+              "f1": 0.4444
+            },
+            "mapped_macro_f1": 0.1,
+            "chem_or_mat_f1": 0.3908
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.2564,
+              "recall": 0.1562,
+              "f1": 0.1942
+            },
+            "relaxed": {
+              "precision": 0.8205,
+              "recall": 0.5,
+              "f1": 0.6214
+            },
+            "mapped_macro_f1": 0.0485,
+            "chem_or_mat_f1": 0.0
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.8169,
+              "recall": 0.8406,
+              "f1": 0.8286
+            },
+            "relaxed": {
+              "precision": 0.831,
+              "recall": 0.8551,
+              "f1": 0.8429
+            },
+            "mapped_macro_f1": 0.5365,
+            "chem_or_mat_f1": 0.8889
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 32.45,
+        "latency_p95_ms": 50.17,
+        "mean_latency_ms": 33.91,
+        "parse_errors": 0,
+        "parse_error_rate": 0.0,
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "total_reasoning_tokens": 0,
+        "tokens_per_sentence": 0.0,
+        "cost_eur_per_100k": 0.079,
+        "params_m": 108.9
+      },
+      "notes": [
+        "in-sample on polymerabstracts; corrected token-classification parsing/mapping (PROP_*/MATERIAL_AMOUNT ignored, contiguous mapped-class grouping); CPU electricity estimate 35 W"
+      ]
+    },
+    {
+      "key": "polymerner_gpu",
+      "name": "pranav-s/PolymerNER (GPU RTX 4060)",
+      "device": "cuda",
+      "source_eval": "reports/pareto_external_polymerner_gpu.json",
+      "source_preds": "reports/preds_polymerner_gpu.jsonl",
+      "quality": {
+        "macro_f1": 0.3844,
+        "strict": {
+          "precision": 0.6544,
+          "recall": 0.3693,
+          "f1": 0.4721,
+          "tp": 89,
+          "fp": 47,
+          "fn": 152
+        },
+        "relaxed": {
+          "precision": 0.8382,
+          "recall": 0.473,
+          "f1": 0.6048,
+          "tp": 114,
+          "fp": 22,
+          "fn": 127
+        },
+        "mapped_macro_f1": 0.3957,
+        "mapped_chem_or_mat": {
+          "precision": 0.5375,
+          "recall": 0.2337,
+          "f1": 0.3258
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.0,
+          "INORGANIC": 0.4615,
+          "POLYMER": 0.7957,
+          "CHEM_OR_MAT": 0.2805
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 1.0,
+              "recall": 0.0732,
+              "f1": 0.1364
+            },
+            "relaxed": {
+              "precision": 1.0,
+              "recall": 0.0732,
+              "f1": 0.1364
+            },
+            "mapped_macro_f1": 0.0341,
+            "chem_or_mat_f1": 0.093
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.7826,
+              "recall": 0.2687,
+              "f1": 0.4
+            },
+            "relaxed": {
+              "precision": 0.8696,
+              "recall": 0.2985,
+              "f1": 0.4444
+            },
+            "mapped_macro_f1": 0.1,
+            "chem_or_mat_f1": 0.3908
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.2564,
+              "recall": 0.1562,
+              "f1": 0.1942
+            },
+            "relaxed": {
+              "precision": 0.8205,
+              "recall": 0.5,
+              "f1": 0.6214
+            },
+            "mapped_macro_f1": 0.0485,
+            "chem_or_mat_f1": 0.0
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.8169,
+              "recall": 0.8406,
+              "f1": 0.8286
+            },
+            "relaxed": {
+              "precision": 0.831,
+              "recall": 0.8551,
+              "f1": 0.8429
+            },
+            "mapped_macro_f1": 0.5365,
+            "chem_or_mat_f1": 0.8889
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 5.18,
+        "latency_p95_ms": 6.22,
+        "mean_latency_ms": 5.4,
+        "parse_errors": 0,
+        "parse_error_rate": 0.0,
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "total_reasoning_tokens": 0,
+        "tokens_per_sentence": 0.0,
+        "cost_eur_per_100k": 0.041,
+        "params_m": 108.9
+      },
+      "notes": [
+        "in-sample on polymerabstracts; corrected token-classification parsing/mapping; untimed warmup + torch.cuda.synchronize; GPU electricity estimate 115 W"
+      ]
+    },
+    {
+      "key": "qwen4",
+      "name": "Qwen4-35B-A3B",
+      "device": "local GPU/multiple",
+      "source_eval": "reports/pareto_external_qwen4_35b_a3b.json",
+      "source_preds": "reports/preds_qwen4_35b_a3b.jsonl",
+      "quality": {
+        "macro_f1": 0.1178,
+        "strict": {
+          "precision": 0.5647,
+          "recall": 0.1992,
+          "f1": 0.2945,
+          "tp": 48,
+          "fp": 37,
+          "fn": 193
+        },
+        "relaxed": {
+          "precision": 0.6824,
+          "recall": 0.2407,
+          "f1": 0.3558,
+          "tp": 58,
+          "fp": 27,
+          "fn": 183
+        },
+        "mapped_macro_f1": 0.1234,
+        "mapped_chem_or_mat": {
+          "precision": 0.5443,
+          "recall": 0.2337,
+          "f1": 0.327
+        },
+        "per_class_f1": {
+          "ORGANIC": 0.0,
+          "INORGANIC": 0.0,
+          "POLYMER": 0.1667,
+          "CHEM_OR_MAT": 0.3047
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "strict": {
+              "precision": 0.9412,
+              "recall": 0.3902,
+              "f1": 0.5517
+            },
+            "relaxed": {
+              "precision": 0.9412,
+              "recall": 0.3902,
+              "f1": 0.5517
+            },
+            "mapped_macro_f1": 0.1379,
+            "chem_or_mat_f1": 0.5517
+          },
+          "chemu": {
+            "strict": {
+              "precision": 0.6,
+              "recall": 0.2239,
+              "f1": 0.3261
+            },
+            "relaxed": {
+              "precision": 0.68,
+              "recall": 0.2537,
+              "f1": 0.3696
+            },
+            "mapped_macro_f1": 0.0815,
+            "chem_or_mat_f1": 0.2529
+          },
+          "matscholar": {
+            "strict": {
+              "precision": 0.3571,
+              "recall": 0.1562,
+              "f1": 0.2174
+            },
+            "relaxed": {
+              "precision": 0.6071,
+              "recall": 0.2656,
+              "f1": 0.3696
+            },
+            "mapped_macro_f1": 0.0543,
+            "chem_or_mat_f1": 0.2222
+          },
+          "polymerabstracts": {
+            "strict": {
+              "precision": 0.4667,
+              "recall": 0.1014,
+              "f1": 0.1667
+            },
+            "relaxed": {
+              "precision": 0.5333,
+              "recall": 0.1159,
+              "f1": 0.1905
+            },
+            "mapped_macro_f1": 0.0893,
+            "chem_or_mat_f1": 0.1905
+          }
+        }
+      },
+      "efficiency": {
+        "latency_p50_ms": 530.6,
+        "latency_p95_ms": 1049.27,
+        "mean_latency_ms": 629.07,
+        "parse_errors": 18,
+        "parse_error_rate": 0.09,
+        "total_input_tokens": 77674,
+        "total_output_tokens": 3362,
+        "total_reasoning_tokens": 0,
+        "tokens_per_sentence": 405.18,
+        "cost_eur_per_100k": 21.6,
+        "params_m": 35000.0
+      },
+      "notes": [
+        "existing measurement retained; parse_error_rate 9.0% (18/200) from audit re-run; API-equivalent notional cost ~21.6 EUR/100k (~23.5 USD official list; real local deployment cost is electricity)"
+      ]
+    }
+  ],
+  "files": {
+    "report_md": "reports/pareto_v3.4.0.md",
+    "v340_eval": "reports/pareto_external_v340_golden200.json",
+    "v340_preds": "reports/preds_v340_golden200.jsonl",
+    "v340_bench_cpu": "reports/pareto_bench_v340_cpu.json",
+    "v340_bench_gpu": "reports/pareto_bench_v340_gpu.json"
+  }
+}
