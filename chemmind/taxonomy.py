@@ -22,6 +22,11 @@ SOURCE_TIER_WEIGHTS: dict[str, float] = {
     "sofc-exp": 0.6,
     "chemu": 0.5,
     "bc5cdr": 0.4,
+    # V3.4 NLM-Chem drug/chemical NER (CC0, gold-annotated): supervision quality
+    # comparable to bc5cdr (0.4). Mid-tier on purpose — its large CHEM_OR_MAT-only
+    # volume must not dominate polymerabstracts (1.0) / biomaterials (0.5); the
+    # empty-train-row cap in build_s12.py further contains negative flooding.
+    "nlm-chem": 0.4,
     # V3.2 biomaterials mini-corpus: curated-dictionary supervision on clean
     # sentences, no weak-bridge noise -> mid tier (spec: source_tier_weight 0.5).
     "biomaterials": 0.5,

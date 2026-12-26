@@ -45,6 +45,12 @@ from chemmind.taxonomy import CLASS_TO_INDEX, CLASSES
 
 TAU_GRID_ORGANIC = (0.35, 0.45, 0.55, 0.65, 0.80)
 CALIB_ORGANIC = "ORGANIC"
+# The original 5 datasets — the scientific 1:1 baseline. Excludes the V3.2
+# biomaterials add-on AND the V3.4 nlm-chem add-on, so the aggregate stays a
+# clean comparison across s11 (original5+biomaterials) and s12 (+nlm-chem).
+ORIGINAL5_DATASETS = frozenset(
+    {"bc5cdr", "chemu", "matscholar", "polymerabstracts", "sofc-exp"}
+)
 
 
 def _org_ignored_spans(row):
@@ -186,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     for rec in tagged_test:
         groups[rec[0]].append(rec)
     overall = _f1_of(tagged_test)
-    original5 = _f1_of([r for r in tagged_test if r[0] != "biomaterials"])
+    original5 = _f1_of([r for r in tagged_test if r[0] in ORIGINAL5_DATASETS])
     report: dict = {
         "run": str(run_dir),
         "snapshot": str(data),

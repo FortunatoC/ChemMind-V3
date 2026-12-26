@@ -21,6 +21,7 @@ Usage: uv run --no-sync python scripts/build_s12.py
 """
 import json
 import math
+import random
 import shutil
 import sys
 from collections import Counter, defaultdict
@@ -79,6 +80,32 @@ for ds in CARRYOVER:
 report = ingest(nlm_sources, S12, pipe_cfg, label_maps=label_maps, n_proc=4)
 print(f"[nlm-chem] ingested: docs_in={report.n_docs_in} "
       f"kept={report.n_docs_kept} examples={report.n_examples}", flush=True)
+
+# 2b) nlm-chem negative-flooding guard: cap the ZERO-SPAN train rows. NLM-Chem
+#     is ~52% empty on train (rows with no CHEM_OR_MAT span). Left unfiltered,
+#     those rows inject pure CHEM_OR_MAT negatives that drown the positive
+#     supervision and bias the MentionnessHead toward "no entity" — the same
+#     failure mode _filter_sofc_rows() fixes for sofc-exp (~97% empty). Keep EVERY
+#     span-bearing train row + a deterministic 1:3 subsample of the empty train
+#     rows (sofc-exp precedent, tuned to NLM-Chem's milder emptiness). val/test
+#     stay untouched (honest eval on the natural distribution); carryover is
+#     unaffected. Only zero-span rows are dropped, so span counts — and thus the
+#     class_weight suggestion — are unchanged.
+_nl_rows = load_examples(S12 / "nlm-chem")
+_nl_train_span = [r for r in _nl_rows
+                  if r["split"] == "train" and any(r["span_labels"])]
+_nl_train_empty = [r for r in _nl_rows
+                   if r["split"] == "train" and not any(r["span_labels"])]
+_nl_holdout = [r for r in _nl_rows if r["split"] != "train"]
+_nl_keep = min(len(_nl_train_empty), len(_nl_train_span) // 3)  # 1 empty per 3 span rows
+_nl_sampled = random.Random(42).sample(
+    sorted(_nl_train_empty, key=lambda r: r["id"]), _nl_keep)
+_nl_kept = _nl_train_span + _nl_sampled + _nl_holdout
+shutil.rmtree(S12 / "nlm-chem")
+_nl_n = _write_dataset_chunks(_nl_kept, "nlm-chem", S12 / "nlm-chem", pipe_cfg.chunk_size)
+print(f"[nlm-chem] empty-train cap: span={len(_nl_train_span)} "
+      f"empty {len(_nl_train_empty)} -> {_nl_keep} (1:3) "
+      f"holdout={len(_nl_holdout)} kept_total={_nl_n}", flush=True)
 
 # 3) conflicts: carry s11's report verbatim. nlm-chem is a single clean source
 #    (ingest() wrote an nlm-chem-only conflicts.json, which we replace).
