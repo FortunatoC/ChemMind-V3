@@ -85,11 +85,15 @@ def ssl_step(net, head, opt, buckets, byte_ids, mask_rate):
     h_masked = h[b_idx, t_idx]  # (N, d_h) — gather BEFORE the 100k-wide head
     opt.zero_grad(set_to_none=True)
     total = 0.0
-    for i in range(0, n, _SSL_HEAD_CHUNK):
-        j = min(i + _SSL_HEAD_CHUNK, n)
-        chunk_loss = F.cross_entropy(head(h_masked[i:j]), targets[i:j])
-        (chunk_loss * ((j - i) / n)).backward()  # scale chunk mean -> global mean
-        total += float(chunk_loss.detach()) * (j - i)
+    for start in range(0, n, _SSL_HEAD_CHUNK):
+        end = min(start + _SSL_HEAD_CHUNK, n)
+        chunk_loss = F.cross_entropy(head(h_masked[start:end]), targets[start:end])
+        scale = (end - start) / n  # chunk mean -> global mean
+        # retain_graph keeps the shared backbone alive across chunks; each
+        # chunk's head/CE transients are freed by its own backward. Without
+        # this, chunk 2+ backward through the freed graph raises RuntimeError.
+        (chunk_loss * scale).backward(retain_graph=end < n)
+        total += float(chunk_loss.detach()) * (end - start)
     return total / n
 
 
