@@ -1,9 +1,5 @@
-# ChemMind V3
 # ChemMind
 
-Open-vocabulary biomedical & materials chemical named-entity recognition.
-Span-based (L = 1..6), multi-label (`ORGANIC`, `INORGANIC`, `POLYMER`, `CHEM_OR_MAT`),
-deterministic decoding, reproducible `uv` environment.
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 ChemMind is an open-vocabulary chemical named-entity recognition model for
@@ -12,7 +8,6 @@ of 1–12 tokens with multi-label classification (`ORGANIC`, `INORGANIC`,
 `POLYMER`, `CHEM_OR_MAT`), calibrated per-class thresholds, and deterministic
 decoding — no generative decoding, no prompt engineering.
 
-## Setup
 The deployed release (**V3.8.0**) is a single 17.3M-parameter model (EMA
 weights, SSL-pretrained backbone) that reaches a record golden-200 macro-F1
 of **0.6583** and `original5` macro-F1 of **0.5553**, at ≈5 ms p50 latency
@@ -40,17 +35,12 @@ external models (DeepSeek, PolymerNER, Gemini, GLiNER, Qwen):
 > Requires Python 3.12–3.13 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv python pin 3.12
-uv venv
-uv sync --frozen            # exact versions + hashes from uv.lock
-cp .env.example .env        # add HF_TOKEN, then: chmod 600 .env
 uv sync
 uv run chemmind-predict \
   --text "We synthesized graphene oxide nanoparticles via the Hummers method and characterized them by X-ray diffraction." \
   --device cpu
 ```
 
-All CLI commands run through the env file so `HF_TOKEN` is set before imports:
 Expected output (default release model + calibration):
 
 ```json
@@ -79,11 +69,6 @@ No `--model`/`--calib` needed: `chemmind-predict` defaults to
 line); results are printed as JSON on **stdout** (redirect to save):
 
 ```bash
-uv run --env-file .env chemmind-ingest   --help
-uv run --env-file .env chemmind-train   --help
-uv run --env-file .env chemmind-calibrate --help
-uv run --env-file .env chemmind-retrain --help
-uv run --env-file .env chemmind-predict --help
 uv run chemmind-predict --input data/abstracts.jsonl --device cuda > preds.json
 ```
 
@@ -114,9 +99,6 @@ tests: copy `.env.example` → `.env`, then launch via
 ## Tests
 
 ```bash
-uv run pytest -m "unit or integration"     # local dev (CPU, no network)
-uv run pytest -m gpu                       # RTX 4060: bfloat16 + determinism
-uv run pytest -m "not network"             # pre-deploy
 uv run pytest -m "unit or integration" -W error::RuntimeWarning  # CPU, no network (dev gate)
 uv run pytest -m gpu              # NVIDIA GPU: bfloat16 + determinism
 uv run pytest -m "not network"   # pre-deploy
@@ -124,10 +106,6 @@ uv run pytest -m "not network"   # pre-deploy
 
 ## Layout
 
-- `chemmind/` — package (ingestion, model, decoding, training, calibration, retrain, CLI)
-- `tests/{fixtures,unit,integration,gpu}/` — test suite by speed/hardware
-- `docs/pattern-decisions.md` — architecture decisions (forces, rejected alternatives)
-- `GATES.md` — acceptance ledger (unlazy)
 ```
 chemmind/
   model/        ChemMindNet: subword hash, char-CNN, dilated context, spans, heads
@@ -145,8 +123,6 @@ GATES.md        acceptance ledger
 LICENSE         Apache-2.0
 ```
 
-Data snapshots (`data/processed/s<schema>_<date>_<hash>/`), runs (`runs/<ts>_<mode>/`) and
-releases (`artifacts/releases/v<semver>+d<date>.<seq>/`) are machine-local and gitignored.
 Data snapshots (`data/processed/`), runs (`runs/`) and releases
 (`artifacts/releases/`) are machine-local and gitignored.
 
