@@ -32,9 +32,9 @@ Registrazione onesta (vedi §4–§6): **golden-200 strict 0.7856** vs 0.7919 V3
 | test overall macro-F1 (holdout) | — | — | 0.7965 | 0.8250 | **0.8292** | +0.0042 |
 | val NLL | 0.010247 | 0.006908 | 0.006861 | 0.004892 | **0.004627** | −0.000265 |
 | val macro-F1 | 0.8146 | 0.8228 | 0.8074 | 0.8133 | **0.8533** | **+0.0400** |
-| GPU p50 (ms) † | 4.65 | 3.47 | 3.54 | 5.05 | 4.93 ‡ | — |
+| GPU p50 (ms) † | 4.65 | 3.47 | 3.54 | 5.05 | 4.69 ‡ | — |
 
-- **†** GPU RTX 4060 8 GB. **‡** V3.8.0 misurato **questa sessione** a **batch-16** (il server `basalt` LLM di sistema occupa 6.6 GB VRAM, batch-64 OOM); v3.6.0 stessa sessione batch-16 = 3.71 ms (vs 5.05 ms nella sua sessione — varianza run-to-run GPU reale). Il confronto **same-session** più fair: V3.8.0 4.93 ms vs V3.6.0 3.71 ms (**+33%**, coerente con 8 blocchi ID vs 4). Throughput batch-16: V3.8.0 660 sps vs V3.6.0 644 sps.
+- **†** GPU RTX 4060 8 GB. **‡** V3.8.0 misurato **questa sessione** a **batch-64** (GPU libera, server `basalt` spento); v3.6.0 stessa sessione batch-64 = 3.71 ms (vs 5.05 ms nella sua sessione — varianza run-to-run GPU reale). Il confronto **same-session** più fair: V3.8.0 4.69 ms vs V3.6.0 3.71 ms (**+26%**, coerente con 8 blocchi ID vs 4). Throughput batch-64: V3.8.0 654 sps vs V3.6.0 684 sps.
 - **CPU** (batch-64, pulito, questa sessione): V3.8.0 p50 12.7 ms / 39.4 sps / 0.059 €/100k locale; V3.6.0 p50 9.3 ms / 65.8 sps / 0.035 €/100k. (p95 V3.8.0 199 ms = outlier GC/paging; mediana affidabile.)
 
 ### 2b. Golden-200 per classe e per dataset — V3.8.0 [MEASURED]
@@ -73,7 +73,7 @@ V3.8.0 batte V3.6.0 su bc5cdr/matscholar/polymerabstracts; perde su chemu/nlm-ch
 
 | Modello | macro-F1 | strict F1 | relaxed F1 | p50 (ms) | param |
 |---|---:|---:|---:|---:|---:|
-| **ChemMind V3.8.0** | **0.6583** | 0.7856 | 0.8352 | 4.93 ‡ | 17.28M |
+| **ChemMind V3.8.0** | **0.6583** | 0.7856 | 0.8352 | 4.69 ‡ | 17.28M |
 | ChemMind V3.6.0 | 0.6003 | **0.7919** | **0.8462** | 5.05 | 16.48M |
 | ChemMind V3.5.0 | 0.5943 | 0.7903 | 0.8609 | 4.54 | 16.48M |
 | ChemMind V3.4.0 | 0.5681 | 0.7817 | 0.8603 | 3.47 | 16.46M |
@@ -85,7 +85,7 @@ V3.8.0 batte V3.6.0 su bc5cdr/matscholar/polymerabstracts; perde su chemu/nlm-ch
 | Ihor/gliner-biomed-base-v1.0 | 0.2262 | 0.543 | 0.686 | 15.23 | 195.20M |
 | Qwen4-35B-A3B ‡ | 0.1178 | 0.294 | 0.356 | 530.60 | 35000M |
 
-- **‡** V3.8.0: latenza GPU batch-16 sessione contesa (vedi §2); DeepSeek/Qwen4: stima API-equivalente. **§** Gemini: run batch-1 (deviazione protocollo). **\*** PolymerNER *in-sample* su polymerabstracts.
+- **‡** V3.8.0: latenza GPU batch-64 pulita (vedi §2); DeepSeek/Qwen4: stima API-equivalente. **§** Gemini: run batch-1 (deviazione protocollo). **\*** PolymerNER *in-sample* su polymerabstracts.
 - ChemMind V3.8.0 **domina sul macro-F1 golden-200 (0.6583, +0.27 vs DeepSeek, +0.27 vs PolymerNER, +0.28 vs Gemini Helium)** — record della serie — con latenza GPU tra le più basse dei modelli local-deployable. V3.6.0 resta il riferimento su strict/relaxed (0.7919/0.8462).
 
 ## 4. Nota letteratura — soffitto SOTA su PolymerAbstracts ORGANIC
@@ -126,8 +126,8 @@ L'Ensemble (V3.8.0 `174121` + V3.8.1 `185148`, media probabilità 50/50, τ-V3.8
 
 ## 7. Caveat e limiti
 
-- **Benchmark GPU batch-16 (conteso):** il server `basalt` LLM di sistema occupa 6.6 GB VRAM; il probe batch-64 OOM → misurato a batch-16 (`CHEMMIND_BENCH_BATCH_THROUGHPUT=16`). p50 batch-1 affidabile (4.93 ms); sps 660 (batch-16) indicativo, non confrontabile 1:1 con lo storico batch-64 (522 sps V3.6.0). Rerun batch-64 quando la GPU è libera.
-- **Varianza GPU run-to-run:** V3.6.0 misurato 5.05 ms nella sua sessione, 3.71 ms questa sessione (batch-16). La varianza è reale; i confronti same-session (V3.8.0 4.93 vs V3.6.0 3.71, +33%) sono i più affidabili.
+- **Benchmark GPU batch-64 (pulito):** con la GPU libera (server `basalt` spento) il probe batch-64 passa: V3.8.0 p50 batch-1 4.69 ms / p95 6.81 ms; throughput batch-64 654 sps (81.8 doc/s), 0.012 €/100k; V3.6.0 3.71 ms / 684 sps.
+- **Varianza GPU run-to-run:** V3.6.0 misurato 5.05 ms nella sua sessione, 3.71 ms questa sessione. La varianza è reale; i confronti same-session (V3.8.0 4.69 vs V3.6.0 3.71, +26%) sono i più affidabili.
 - **CPU p95 outlier:** V3.8.0 CPU p95 = 199 ms (GC/paging durante il run); p50 12.7 ms affidabile.
 - **golden-200 strict 0.7856 < V3.6.0 0.7919 (−0.0063) e relaxed 0.8352 < 0.8462 (−0.0110):** tradeoff — V3.8.0 punta su macro (record) e recall (ORGANIC 0.4706, COM 0.7341) a costo di strict/relaxed leggermente inferiori; il gate ≥0.78 è rispettato.
 - **Nessuna differenza statisticamente significativa vs V3.6.0** (§5): la promozione si basa su gate + record + costo 1×, non su un miglioramento probatoriamente demonstrate.

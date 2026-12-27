@@ -19,7 +19,7 @@
     "decision_note": "Promoted as single-model release: golden-200 macro-F1 0.6583 (record, +0.0580 vs V3.6.0), original5 0.5553 (record), val NLL 0.004627 (record), val macro 0.8533, polymerabstracts ORGANIC strict 0.2764 (best V3.x), golden ORGANIC 0.4706 + COM 0.7341 (best ever). Gate golden strict >=0.78 met (0.7856). Chosen over the 2-model Ensemble (V3.8.0+V3.8.1: test overall 0.8332/original5 0.5624 but golden strict 0.7800, 2x inference cost) for single-model deploy simplicity + higher golden strict/macro at 1x cost. Paired bootstrap vs V3.6.0: no metric statistically significant (golden-200/test too noisy at 200/6812 rows); promotion based on gate + records + 1x cost, not a probabilistically demonstrated improvement."
   },
   "release_comparison": {
-    "note": "[MEASURED] V3.8.0 from run evaluation (schema routing general/polyabs; scripts/predict_golden200.py + scripts/eval_external_preds.py); V3.6.0/V3.5.0/V3.4.0/V3.3.0 from reports/pareto_v3.6.0.md + manifests. GPU p50: V3.8.0 4.93 ms measured THIS session at batch-16 (basalt LLM server holds 6.6 GB VRAM, batch-64 OOM); same-session V3.6.0 = 3.71 ms (vs 5.05 ms in its own session — run-to-run GPU variance).",
+    "note": "[MEASURED] V3.8.0 from run evaluation (schema routing general/polyabs; scripts/predict_golden200.py + scripts/eval_external_preds.py); V3.6.0/V3.5.0/V3.4.0/V3.3.0 from reports/pareto_v3.6.0.md + manifests. GPU p50: V3.8.0 4.69 ms measured this session at batch-64 clean (basalt server off); same-session V3.6.0 = 3.71 ms (vs 5.05 ms in its own session — run-to-run GPU variance).",
     "golden200_strict_f1": { "v3.3.0": 0.7523, "v3.4.0": 0.7817, "v3.5.0": 0.7903, "v3.6.0": 0.7919, "v3.8.0": 0.7856 },
     "golden200_relaxed_f1": { "v3.3.0": 0.8165, "v3.4.0": 0.8603, "v3.5.0": 0.8609, "v3.6.0": 0.8462, "v3.8.0": 0.8352 },
     "golden200_macro_f1": { "v3.3.0": 0.5762, "v3.4.0": 0.5681, "v3.5.0": 0.5943, "v3.6.0": 0.6003, "v3.8.0": 0.6583 },
@@ -29,8 +29,8 @@
     "test_overall_macro_f1_holdout": { "v3.5.0": 0.7965, "v3.6.0": 0.8250, "v3.8.0": 0.8292 },
     "val_nll": { "v3.3.0": 0.010247, "v3.4.0": 0.006908, "v3.5.0": 0.006861, "v3.6.0": 0.004892, "v3.8.0": 0.004627 },
     "val_macro_f1": { "v3.3.0": 0.8146, "v3.4.0": 0.8228, "v3.5.0": 0.8074, "v3.6.0": 0.8133, "v3.8.0": 0.8533 },
-    "gpu_p50_ms_same_session": { "v3.6.0": 3.71, "v3.8.0": 4.93 },
-    "gpu_p50_ms_historical": { "v3.3.0": 4.65, "v3.4.0": 3.47, "v3.5.0": 3.54, "v3.6.0": 5.05, "v3.8.0": 4.93 },
+    "gpu_p50_ms_same_session": { "v3.6.0": 3.71, "v3.8.0": 4.69 },
+    "gpu_p50_ms_historical": { "v3.3.0": 4.65, "v3.4.0": 3.47, "v3.5.0": 3.54, "v3.6.0": 5.05, "v3.8.0": 4.69 },
     "golden200_per_class_v380": {
       "ORGANIC": { "f1": 0.4706, "tp": 8, "fp": 7, "fn": 9 },
       "INORGANIC": { "f1": 0.6667, "tp": 12, "fp": 6, "fn": 6 },
@@ -90,13 +90,12 @@
     "rationale": "Single EMA beats Ensemble on golden strict (+0.0056) and golden macro (+0.0645), close on test (-0.0040 overall, -0.0071 original5) at half the inference cost. Paired bootstrap Ensemble-vs-V3.8.1 showed ensemble advantage significant only on test overall (+0.0193, p=0.0005) — modest. Deployed single 17.28M model for operational simplicity + 1x latency + record golden macro; Ensemble retained as option if absolute test overall is the priority (not promoted)."
   },
   "benchmark": {
-    "note": "[MEASURED] this session, scripts/bench_pareto.py, snapshot s14 (test=6812, original5=6148). GPU batch-16 due to basalt LLM server contention (6.6 GB VRAM held); CPU batch-64 clean.",
+    "note": "[MEASURED] this session, scripts/bench_pareto.py, snapshot s14 (test=6812, original5=6148). GPU batch-64 clean (basalt server off); CPU batch-64 clean.",
     "gpu": {
       "device": "cuda (RTX 4060 8GB)",
-      "batch_throughput": 16,
-      "contention": "basalt LLM server holds 6.6 GB VRAM; batch-64 OOM; CHEMMIND_BENCH_BATCH_THROUGHPUT=16 used",
-      "v3.8.0": { "p50_ms": 4.93, "p95_ms": 7.25, "mean_ms": 5.18, "sps_batch16": 660.1, "docs_per_sec": 82.51, "peak_rss_mb": 3135.1, "local_energy_eur_per_100k": 0.012 },
-      "v3.6.0": { "p50_ms": 3.71, "p95_ms": 5.02, "sps_batch16": 643.63, "peak_rss_mb": null, "local_energy_eur_per_100k": null }
+      "batch_throughput": 64,
+      "v3.8.0": { "p50_ms": 4.69, "p95_ms": 6.81, "mean_ms": 4.93, "sps_batch64": 654.31, "docs_per_sec": 81.79, "peak_rss_mb": 3355.3, "local_energy_eur_per_100k": 0.012 },
+      "v3.6.0": { "p50_ms": 3.71, "p95_ms": 4.92, "mean_ms": 3.80, "sps_batch64": 683.59, "docs_per_sec": 85.45, "peak_rss_mb": 3461.5, "local_energy_eur_per_100k": 0.011 }
     },
     "cpu": {
       "device": "cpu",
@@ -105,7 +104,7 @@
       "v3.6.0": { "p50_ms": 9.31, "p95_ms": 24.37, "sps_batch64": 65.77, "local_energy_eur_per_100k": 0.035 }
     },
     "llm_api_eur_per_100k": 40.0,
-    "caveat": "GPU p50 batch-1 reliable; sps batch-16 indicative (not comparable 1:1 to historical batch-64 522 sps). CPU p95 v3.8.0 = 199 ms is a GC/paging outlier; p50 reliable. Cross-session GPU variance real (V3.6.0 5.05 ms its session vs 3.71 ms this session)."
+    "caveat": "GPU batch-64 clean: p50 batch-1 reliable, sps batch-64 directly comparable to historical batch-64. CPU p95 v3.8.0 = 199 ms is a GC/paging outlier; p50 reliable. Cross-session GPU variance real (V3.6.0 5.05 ms its session vs 3.71 ms this session)."
   },
   "rsc_advances_ceiling": {
     "source": "RSC Advances (2026-12-22), 'Polymer data extraction using hybrid deep learning architectures'",
@@ -116,8 +115,8 @@
     "implication": "ChemMind V3.8.0 (polymerabstracts ORGANIC strict 0.2764) is the best V3.x value (vs 0.2222 V3.6.0, 0.2028 V3.5.0, 0.1935 V3.4.0), above the BERT+BiLSTM band (21.5%), approaching the <=37% ceiling. V3.3.0 (0.3465) was already at the literature SOTA ceiling. PolymerAbstracts ORGANIC treated as low-ceiling; V3.8.0's value is on golden-200 macro (record 0.6583), original5 (record 0.5553), val NLL (record 0.004627)."
   },
   "caveats": [
-    "GPU benchmark batch-16 (basalt LLM server contention 6.6 GB VRAM): p50 batch-1 reliable (4.93 ms); sps 660 (batch-16) indicative, not comparable 1:1 to historical batch-64 (522 sps V3.6.0). Rerun batch-64 when GPU free.",
-    "GPU run-to-run variance real: V3.6.0 measured 5.05 ms in its session, 3.71 ms this session (batch-16). Same-session comparison (V3.8.0 4.93 vs V3.6.0 3.71, +33%) most reliable.",
+    "GPU benchmark batch-64 clean (basalt server off): V3.8.0 p50 batch-1 4.69 ms / p95 6.81 ms; batch-64 throughput 654 sps (81.8 doc/s), 0.012 EUR/100k; V3.6.0 3.71 ms / 684 sps.",
+    "GPU run-to-run variance real: V3.6.0 measured 5.05 ms in its session, 3.71 ms this session. Same-session comparison (V3.8.0 4.69 vs V3.6.0 3.71, +26%) most reliable.",
     "CPU p95 v3.8.0 = 199 ms is a GC/paging outlier; p50 12.7 ms reliable.",
     "golden-200 strict 0.7856 < V3.6.0 0.7919 (-0.0063) and relaxed 0.8352 < 0.8462 (-0.0110): tradeoff — V3.8.0 prioritizes macro (record) and recall (ORGANIC 0.4706, COM 0.7341) at slight strict/relaxed cost; gate >=0.78 met.",
     "No metric statistically significant vs V3.6.0 (paired bootstrap p>=0.23): promotion based on gate + records + 1x cost, not a probabilistically demonstrated improvement.",
