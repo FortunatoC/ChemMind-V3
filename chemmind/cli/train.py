@@ -52,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
                              "this lr while fresh heads use --lr (e.g. --lr 2e-3 "
                              "--lr-backbone 1e-3). Omit -> single LR group (V3.6/V3.7).")
     parser.add_argument("--ft-lr", type=float, default=2e-4)
+    parser.add_argument("--weight-decay", type=float, default=0.01,
+                        help="AdamW weight decay (default 0.01)")
     parser.add_argument("--val-ratio", type=float, default=0.0,
                         help="0 = ingestion-stamped split column (default); "
                         ">0 = seeded random split override")
@@ -139,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
         lr=args.lr if mode == "full" else args.ft_lr,
         ft_lr=args.ft_lr,
         lr_backbone=args.lr_backbone,
+        weight_decay=args.weight_decay,
         val_ratio=args.val_ratio,
         seed=args.seed,
         save_every_steps=args.save_every,
