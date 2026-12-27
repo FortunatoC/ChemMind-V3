@@ -139,7 +139,7 @@ def test_plateau_reached():
 
 def test_write_curve(tmp_path):
     args = Namespace(
-        data="snap", out=tmp_path / "ssl_backbone.pt", device="cpu",
+        data="snap", corpus=None, out=tmp_path / "ssl_backbone.pt", device="cpu",
         epochs=12, batch_size=64, mask_rate=0.15, lr=3e-4, weight_decay=0.01,
         seed=42, amp="auto", early_stopping_patience=2, plateau_delta=0.015,
     )
@@ -152,3 +152,38 @@ def test_write_curve(tmp_path):
     assert payload["config"]["epochs"] == 12
     assert payload["config"]["amp"] == "auto"
     assert payload["config"]["plateau_delta"] == 0.015
+    assert payload["config"]["corpus"] == "None"
+
+
+def test_load_corpus_rows(tmp_path):
+    import pandas as pd
+
+    from chemmind.config import ModelConfig
+
+    df = pd.DataFrame(
+        {
+            "id": ["ssl:0", "ssl:1"],
+            "source": ["s14-train", "bio-materials-60K"],
+            "text": ["hello world foo", "second sentence here"],
+            "tokens": [["hello", "world", "foo"], ["second", "sentence", "here"]],
+        }
+    )
+    p = tmp_path / "corpus.parquet"
+    df.to_parquet(p, index=False)
+    cfg = ModelConfig(num_buckets=2000, d_w=32, d_c=24, d_h=64)
+    rows, skipped = ssl.load_corpus_rows(p, cfg)
+    assert skipped == 0
+    assert len(rows) == 2
+    assert rows[0]["dataset"] == "ssl-corpus"
+    assert rows[0]["tokens"] == ["hello", "world", "foo"]
+    assert len(rows[0]["buckets"]) == 3
+    assert len(rows[0]["byte_ids"]) == 3
+    assert rows[0]["span_starts"] == []
+    # tokenizer-drift guard: stored tokens that no longer match are skipped
+    df2 = pd.DataFrame(
+        {"id": ["x"], "source": ["s"], "text": ["alpha beta"], "tokens": [["gamma"]]}
+    )
+    p2 = tmp_path / "drift.parquet"
+    df2.to_parquet(p2, index=False)
+    rows2, skipped2 = ssl.load_corpus_rows(p2, cfg)
+    assert rows2 == [] and skipped2 == 1

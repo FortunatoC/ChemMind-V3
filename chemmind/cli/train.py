@@ -46,6 +46,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=2e-3)
+    parser.add_argument("--lr-backbone", type=float, default=None,
+                        help="V3.8 differential LR: with --init-backbone, the SSL "
+                             "backbone (subword./char_cnn./context./mhsa.) trains at "
+                             "this lr while fresh heads use --lr (e.g. --lr 2e-3 "
+                             "--lr-backbone 1e-3). Omit -> single LR group (V3.6/V3.7).")
     parser.add_argument("--ft-lr", type=float, default=2e-4)
     parser.add_argument("--val-ratio", type=float, default=0.0,
                         help="0 = ingestion-stamped split column (default); "
@@ -84,7 +89,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="disable the V3.3.0 MHSA layer (V3.2.0 backbone ablation)")
     parser.add_argument("--dilations", default=None,
                         help="comma-separated ID-CNN dilations, e.g. '1,2,4,1' for the "
-                             "V3.2.0 4-block backbone; default keeps ModelConfig's 1,2,4,2,1")
+                             "V3.2-V3.7 4-block backbone; default keeps ModelConfig's "
+                             "1,2,4,8,1,2,4,1 (V3.8 8-block)")
     parser.add_argument("--use-polyabs-head", action="store_true",
                         help="V3.5: add the residual PolyabsAdapter head (ORGANIC "
                              "decoupling for polymerabstracts + polydb-organic). "
@@ -132,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         epochs=args.epochs,
         lr=args.lr if mode == "full" else args.ft_lr,
         ft_lr=args.ft_lr,
+        lr_backbone=args.lr_backbone,
         val_ratio=args.val_ratio,
         seed=args.seed,
         save_every_steps=args.save_every,
@@ -170,6 +177,12 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     model = ChemMindNet(model_cfg)
+
+    if args.lr_backbone is not None and args.init_backbone is None:
+        print("warning: --lr-backbone without --init-backbone: the backbone is "
+              "random-init, so differential LR only splits the learning rate "
+              "(still valid, but the SSL-preservation rationale does not apply)",
+              file=sys.stderr)
 
     if args.init_backbone is not None:
         bb_path = Path(args.init_backbone)

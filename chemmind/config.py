@@ -13,9 +13,10 @@ class ModelConfig:
     estimate (see docs/pattern-decisions.md ADR-4)."""
 
     d_w: int = 128  # subword hashing embedding dim
-    d_c: int = 96  # byte-level CharCNN dim
+    d_c: int = 128  # byte-level CharCNN dim (V3.8: 96 -> 128; 4 kernels x 32 = 128 exact, Identity proj)
     d_h: int = 256  # dilated context (ID-CNN) hidden dim
-    dilations: tuple[int, ...] = (1, 2, 4, 1)  # V3.2.0: 4 ID-CNN blocks (proven default)
+    dilations: tuple[int, ...] = (1, 2, 4, 8, 1, 2, 4, 1)  # V3.8: 8 ID-CNN blocks (RF ~47 tokens); V3.2-V3.7 used (1, 2, 4, 1)
+    char_kernels: tuple[int, ...] = (2, 3, 4, 5)  # V3.8: 4 Conv1d kernels; emb_dim = d_c // len(kernels); V3.0-V3.7 used (2, 3, 4). Pre-V3.8 dicts backfill (2, 3, 4) in from_dict.
     l_max: int = 12  # max span length (L in 1..L_max); V3.6 raises 8->12 to recover long IUPAC/polymer spans (ChEMU, PolyDB). Stored checkpoints keep their own l_max via from_dict.
     len_emb_dim: int = 16  # span-length embedding dim
     num_buckets: int = 100_000  # fixed subword hash buckets (0 = padding)
@@ -51,6 +52,7 @@ class ModelConfig:
     def to_dict(self) -> dict[str, Any]:
         d = dict(self.__dict__)
         d["dilations"] = list(self.dilations)
+        d["char_kernels"] = list(self.char_kernels)
         return d
 
     @staticmethod
@@ -58,6 +60,8 @@ class ModelConfig:
         d = dict(d)
         if "dilations" in d:
             d["dilations"] = tuple(d["dilations"])
+        if "char_kernels" in d:
+            d["char_kernels"] = tuple(d["char_kernels"])
         known = {f for f in ModelConfig.__dataclass_fields__}  # type: ignore[attr-defined]
         filtered = {k: v for k, v in d.items() if k in known}
         # Backward compat: pre-V3.3.0 checkpoints/manifests carry no `use_mhsa`
@@ -71,6 +75,15 @@ class ModelConfig:
         # An explicit l_max always wins (V3.3-V3.5 releases store 8; V3.6 stores 12).
         if "l_max" not in d:
             filtered["l_max"] = 8
+        # Backward compat: pre-V3.8.0 dicts carry no `char_kernels` (the kernel
+        # schedule was a module constant) and pre-V3.2.0 bare dicts carry no
+        # `dilations`. Pin the historical V3.2-V3.7 backbone shape (3 convs,
+        # 4 blocks) so old checkpoints keep loading strictly; d_c/l_max/etc.
+        # always come from the dict itself when present.
+        if "char_kernels" not in d:
+            filtered["char_kernels"] = (2, 3, 4)
+        if "dilations" not in d:
+            filtered["dilations"] = (1, 2, 4, 1)
         return ModelConfig(**filtered)
 
 
@@ -78,10 +91,11 @@ def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
                     use_polyabs_head: bool = False) -> ModelConfig:
     """ModelConfig with optional overrides for single-variable architecture ablations.
 
-    No overrides reproduces the V3.3.0 spec config unchanged (5 ID-CNN blocks
-    ``(1, 2, 4, 2, 1)`` + MHSA). ``no_mhsa`` disables the MHSA layer; ``dilations``
-    (comma-separated ints) replaces the ID-CNN schedule, e.g. ``1,2,4,1`` for the
-    V3.2.0 4-block backbone. Backs ``chemmind-train --no-mhsa --dilations``.
+    No overrides reproduces the V3.8.0 default backbone unchanged (8 ID-CNN
+    blocks ``(1, 2, 4, 8, 1, 2, 4, 1)``, CharCNN k=(2, 3, 4, 5), d_c=128, no
+    MHSA). ``no_mhsa`` disables the MHSA layer; ``dilations`` (comma-separated
+    ints) replaces the ID-CNN schedule, e.g. ``1,2,4,1`` for the V3.2-V3.7
+    4-block backbone. Backs ``chemmind-train --no-mhsa --dilations``.
     """
     cfg = ModelConfig()
     if no_mhsa:
@@ -99,6 +113,7 @@ class TrainConfig:
     epochs: int = 10
     lr: float = 2e-3
     ft_lr: float = 2e-4  # fine-tuning restarts in the 1e-4..3e-4 band
+    lr_backbone: float | None = None  # V3.8 differential LR: SSL-init backbone (subword./char_cnn./context./mhsa.) trains at this lr while fresh heads use `lr`. None -> single group at `lr` (unchanged V3.6/V3.7 behaviour).
     weight_decay: float = 0.01
     t_max: int = 256  # sentence token cap (spec: T <= 128-256)
     val_ratio: float = 0.2

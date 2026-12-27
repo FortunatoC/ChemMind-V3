@@ -31,6 +31,39 @@ from chemmind.training.losses import masked_focal_loss, mention_bce_loss
 
 CKPT_FORMAT = "chemmind-ckpt-v1"
 
+# V3.8 differential-LR parameter-group split: SSL-pretrained backbone vs
+# randomly-initialised task heads. Prefixes match scripts/pretrain_ssl.py's
+# _BACKBONE_PREFIXES so everything --init-backbone loads lands in group 0.
+BACKBONE_PREFIXES = ("subword.", "char_cnn.", "context.", "mhsa.")
+
+
+def build_optimizer(model: torch.nn.Module, train_cfg, device: str):
+    """AdamW; two parameter groups when ``train_cfg.lr_backbone`` is set.
+
+    Group 0 = backbone (``lr_backbone``), group 1 = fresh heads (``lr``), so
+    SSL weights keep a conservative LR while the randomly-initialised span/
+    mention/polyabs heads converge fast. ``lr_backbone is None`` -> a single
+    group at ``lr`` (unchanged V3.6/V3.7 behaviour; old checkpoints resume).
+    """
+    kwargs = dict(weight_decay=train_cfg.weight_decay, fused=device == "cuda")
+    if train_cfg.lr_backbone is None:
+        return torch.optim.AdamW(model.parameters(), lr=train_cfg.lr, **kwargs)
+    backbone, head = [], []
+    for name, param in model.named_parameters():
+        (backbone if name.startswith(BACKBONE_PREFIXES) else head).append(param)
+    return torch.optim.AdamW(
+        [{"params": backbone, "lr": train_cfg.lr_backbone},
+         {"params": head, "lr": train_cfg.lr}],
+        **kwargs,
+    )
+
+
+def scheduler_max_lr(train_cfg):
+    """OneCycleLR max_lr matching the optimizer's parameter-group order."""
+    if train_cfg.lr_backbone is None:
+        return train_cfg.lr
+    return [train_cfg.lr_backbone, train_cfg.lr]
+
 # Per-class validation threshold sweep (V3.2). In threshold-decode mode the
 # class-c F1 depends only on tau_c, so one uniform decode per grid value gives
 # the whole per-class grid (5 decodes instead of a 5^4 combination search).
@@ -76,12 +109,7 @@ class Trainer:
         self.val_loader = make_dataloader(
             val_store, model_cfg, train_cfg, dataset_ids, shuffle=False, num_workers=0
         )
-        self.optimizer = torch.optim.AdamW(
-            model.parameters(),
-            lr=train_cfg.lr,
-            weight_decay=train_cfg.weight_decay,
-            fused=self.device == "cuda",
-        )
+        self.optimizer = build_optimizer(model, train_cfg, self.device)
         self.scheduler: torch.optim.lr_scheduler.OneCycleLR | None = None
         self.epoch = 0
         self.step = 0
@@ -160,7 +188,8 @@ class Trainer:
             total = (self.train_cfg.epochs - self.epoch) * steps_per_epoch
             if sched_state.get("total_steps") == total:
                 self.scheduler = torch.optim.lr_scheduler.OneCycleLR(
-                    self.optimizer, max_lr=self.train_cfg.lr, total_steps=total
+                    self.optimizer, max_lr=scheduler_max_lr(self.train_cfg),
+                    total_steps=total,
                 )
                 self.scheduler.load_state_dict(sched_state)
 
@@ -335,7 +364,8 @@ class Trainer:
         total_steps = max(1, remaining_epochs * steps_per_epoch)
         if self.scheduler is None:
             self.scheduler = torch.optim.lr_scheduler.OneCycleLR(
-                self.optimizer, max_lr=self.train_cfg.lr, total_steps=total_steps
+                self.optimizer, max_lr=scheduler_max_lr(self.train_cfg),
+                total_steps=total_steps,
             )
         patience = self.train_cfg.early_stopping_patience
         no_improve = 0

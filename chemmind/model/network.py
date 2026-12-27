@@ -31,7 +31,7 @@ class ChemMindNet(nn.Module):
         self.config = config or ModelConfig()
         cfg = self.config
         self.subword = SubwordHashEncoder(cfg.num_buckets, cfg.d_w, cfg.subword_dropout)
-        self.char_cnn = ByteCharCNN(cfg.d_c, cfg.max_bytes, cfg.char_dropout)
+        self.char_cnn = ByteCharCNN(cfg.d_c, cfg.max_bytes, cfg.char_dropout, cfg.char_kernels)
         self.context = DilatedContextCNN(cfg.d_in, cfg.d_h, cfg.dilations, cfg.context_dropout)
         # V3.3.0 — one lightweight MHSA layer on the CNN context (h: B, T, D_h),
         # between the ID-CNN blocks and the mention/span heads. Optional so

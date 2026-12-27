@@ -1,4 +1,4 @@
-"""V3.6 SSL pre-training — masked subword-bucket prediction on the shared backbone.
+"""V3.6+ SSL pre-training — masked subword-bucket prediction on the shared backbone.
 
 Lever 2: lift MatScholar / sofc-exp representation quality by pre-training the
 backbone (subword hash embedding + ID-CNN char filters + dilated context) with a
@@ -36,6 +36,11 @@ Usage (RTX 4060):
     uv run --no-sync python scripts/pretrain_ssl.py \
         --data data/processed/s14_<...> --device cuda --epochs 12 \
         --batch-size 64 --amp bf16
+
+V3.8 corpus mode (leak-free corpus from scripts/build_ssl_corpus.py):
+    uv run --no-sync python scripts/pretrain_ssl.py \
+        --corpus data/processed/ssl_v38_corpus.parquet --device cuda \
+        --epochs 25 --batch-size 64 --amp bf16
 
 Smoke test on CPU:
     uv run --no-sync python scripts/pretrain_ssl.py --data <snap> \
@@ -144,7 +149,8 @@ def _write_curve(path: Path, entries: list[dict], stopped_early: bool,
         "stopped_early": bool(stopped_early),
         "epochs": entries,
         "config": {
-            "data": str(args.data), "out": str(args.out),
+            "data": str(args.data), "corpus": str(args.corpus),
+            "out": str(args.out),
             "device": args.device, "epochs": args.epochs,
             "batch_size": args.batch_size, "mask_rate": args.mask_rate,
             "lr": args.lr, "weight_decay": args.weight_decay,
@@ -156,13 +162,57 @@ def _write_curve(path: Path, entries: list[dict], stopped_early: bool,
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
+def load_corpus_rows(path: Path, cfg):
+    """V3.8 corpus parquet -> featurized training rows (+ drift-skip count).
+
+    Schema ``{id, source, text, tokens}`` (scripts/build_ssl_corpus.py). Each
+    row is re-tokenized and checked against the stored token strings
+    (tokenizer-drift guard: a row that no longer tokenizes identically is
+    skipped and counted, never silently featurized under a different
+    tokenization). ``buckets``/``byte_ids`` are computed here so the parquet
+    stays small. Rows carry no gold spans (pure SSL text); ``dataset`` is the
+    constant ``ssl-corpus`` (unknown to dataset_ids -> implicit bias row;
+    not polyabs; not mention-excluded).
+    """
+    import pandas as pd
+
+    from chemmind.text import token_features, tokenize
+
+    df = pd.read_parquet(path)
+    rows: list[dict] = []
+    skipped = 0
+    for rec in df.to_dict("records"):
+        text = str(rec["text"])
+        toks = tokenize(text)
+        if [t.text for t in toks] != list(rec["tokens"]):
+            skipped += 1
+            continue
+        buckets, byte_ids = token_features(toks, cfg.num_buckets, cfg.max_bytes)
+        rows.append({
+            "id": str(rec.get("id", f"ssl:{len(rows)}")),
+            "dataset": "ssl-corpus",
+            "text": text,
+            "tokens": [t.text for t in toks],
+            "buckets": buckets,
+            "byte_ids": byte_ids,
+            "span_starts": [],
+            "span_ends": [],
+            "span_labels": [],
+            "tier_weight": 1.0,
+        })
+    return rows, skipped
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="pretrain_ssl", description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("--data", type=Path, required=True,
+    ap.add_argument("--data", type=Path, default=None,
                     help="snapshot dir (its TRAIN split is used; val/test excluded)")
+    ap.add_argument("--corpus", type=Path, default=None,
+                    help="V3.8 SSL corpus parquet {id, source, text, tokens} "
+                         "(scripts/build_ssl_corpus.py); overrides --data")
     ap.add_argument("--out", type=Path, default=Path("runs/ssl_v36/ssl_backbone.pt"),
                     help="output backbone state_dict path")
     ap.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
@@ -195,15 +245,25 @@ def main(argv=None) -> int:
         ExampleStore, build_dataset_ids, make_dataloader, split_for_training,
     )
 
+    if bool(args.data) == bool(args.corpus):
+        print("error: provide exactly one of --data / --corpus", file=sys.stderr)
+        return 2
     # Backbone architecture MUST match chemmind-train defaults so --init-backbone
-    # loads cleanly (dilations/use_mhsa/polyabs are task-side, not backbone keys).
+    # loads cleanly (polyabs is task-side, not a backbone key).
     model_cfg = ModelConfig()
-    rows = load_examples(args.data)
-    train_rows, _ = split_for_training(rows, val_ratio=0.0, seed=args.seed)
+    if args.corpus is not None:
+        train_rows, skipped = load_corpus_rows(args.corpus, model_cfg)
+        msg = f"corpus: {len(train_rows)} rows from {args.corpus}"
+        if skipped:
+            msg += f"; {skipped} skipped (tokenization drift)"
+        print(msg)
+    else:
+        rows = load_examples(args.data)
+        train_rows, _ = split_for_training(rows, val_ratio=0.0, seed=args.seed)
     if args.max_rows and args.max_rows < len(train_rows):
         train_rows = train_rows[: args.max_rows]
     if not train_rows:
-        print("error: no train rows in snapshot", file=sys.stderr)
+        print("error: no training rows (check --data / --corpus)", file=sys.stderr)
         return 2
     dataset_ids = build_dataset_ids(train_rows)
     store = ExampleStore(train_rows)

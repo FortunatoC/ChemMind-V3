@@ -102,7 +102,7 @@ def test_v33_param_budget_backbone_vs_hash():
     hash_table = net.subword.embedding.weight.numel()
     backbone = total - hash_table
     assert hash_table == 100_000 * 128  # 12.8M hash table, NOT reduced
-    assert 3_000_000 < backbone < 6_000_000  # backbone (4 blocks, no MHSA)
+    assert 3_000_000 < backbone < 6_000_000  # backbone (V3.8: 8 blocks, no MHSA)
     assert 10_000_000 < total < 25_000_000
 
 
@@ -123,7 +123,8 @@ def test_pre_v33_config_disables_mhsa():
 def test_arch_config_roundtrip():
     cfg = ModelConfig()
     d = cfg.to_dict()
-    assert d["dilations"] == [1, 2, 4, 1]
+    assert d["dilations"] == [1, 2, 4, 8, 1, 2, 4, 1]  # V3.8 8-block default
+    assert d["char_kernels"] == [2, 3, 4, 5]
     assert d["use_mhsa"] is False and d["mhsa_heads"] == 4
     assert ModelConfig.from_dict(d) == cfg
 
