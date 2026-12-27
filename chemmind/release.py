@@ -56,6 +56,33 @@ def next_release_name(releases_dir: Path, code_version: str) -> str:
     return f"{prefix}{max_seq + 1:02d}"
 
 
+# Keys kept in a release model.pt: the deployed weights ("model") + run
+# metadata. The EMA/raw training shadows ("ema", "raw", "raw_metrics",
+# "ema_metrics") are best_val.pt internals and are stripped, so a release
+# ships ~1x the model size instead of the full 3-set checkpoint.
+_RELEASE_CKPT_KEEP = (
+    "format", "model", "config", "epoch", "step", "best_metric",
+    "best_swept", "best_nll", "rng", "metrics", "best_weights",
+)
+
+
+def deployed_release_checkpoint(ckpt):
+    """Reduce a training checkpoint to its release form: deployed weights only.
+
+    ``best_val.pt`` carries ``model`` (the deployed weights — the EMA set when
+    ``best_weights == "ema"``, since _save_best writes the winner into
+    ``model``) plus ``ema``/``raw`` shadow state_dicts and ``raw_metrics``/
+    ``ema_metrics`` for the in-run raw-vs-EMA comparison. A release ships only
+    the deployed weight set, so the shadows are stripped here.
+
+    Non-checkpoint inputs (not a dict, or no ``model`` key) pass through
+    unchanged so ``build_release`` can still copy them verbatim.
+    """
+    if not isinstance(ckpt, dict) or "model" not in ckpt:
+        return ckpt
+    return {k: ckpt[k] for k in _RELEASE_CKPT_KEEP if k in ckpt}
+
+
 def build_release(
     artifacts_dir: str | Path,
     code_version: str,
@@ -66,6 +93,7 @@ def build_release(
     taxonomy: list[str],
     metrics_val: dict,
     metrics_test: dict | None = None,
+    extra: dict | None = None,
 ) -> Path:
     """Copy model/calib/stoplist into a new release dir, write manifest.json and
     flip the ``current`` symlink atomically (tmp symlink -> os.replace)."""
@@ -94,6 +122,8 @@ def build_release(
     }
     if metrics_test is not None:
         manifest["metrics_test"] = metrics_test
+    if extra:
+        manifest.update(extra)
     atomic_write_json(manifest, rel_dir / "manifest.json")
 
     tmp_link = releases_dir / ".current.tmp"

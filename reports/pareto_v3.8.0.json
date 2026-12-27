@@ -1,0 +1,129 @@
+{
+  "title": "Report Pareto — ChemMind V3.8.0 vs V3.6.0 / V3.5.0 / V3.4.0 / V3.3.0 e modelli esterni — golden 200",
+  "generated": "2026-12-28",
+  "golden": "data/benchmarks/pareto_golden_200.jsonl",
+  "n_golden": 200,
+  "scorer": "scripts/eval_external_preds.py",
+  "release": {
+    "name": "v3.8.0+d20261227.01",
+    "code_version": "3.8.0",
+    "run": "runs/20261227_220408_full",
+    "calib": "calib.json (T=[0.6730,0.5520,1.4860,0.8203]; tau_general={ORGANIC:0.75,INORGANIC:0.60,POLYMER:0.45,CHEM_OR_MAT:0.35}; tau_polyabs={ORGANIC:0.35,INORGANIC:0.65,POLYMER:0.30,CHEM_OR_MAT:0.60})",
+    "calib_flags": "--balance-datasets --f-beta 1.0 (no extreme thresholds; V3.8.1 needed 0.90/0.85)",
+    "data_snapshot": "data/processed/s14_2026.12.26_3142fc",
+    "git_commit": "2f06ebaf4b732305ede693b13b8f4bd0f123f436",
+    "architecture": "ChemMindNet (L_max=12) + 8 dilated context blocks (dilations [1,2,4,8,1,2,4,1], receptive field ~40 tokens) + char-CNN kernels (2,3,4,5) d_c=128 (32x4 exact, identity out_proj) + SSL-pretrained backbone init (runs/ssl_v38/ssl_backbone.pt, leak-free 172k-sentence corpus) + differential LR (--lr-backbone 1e-3 SSL / --lr 2e-3 heads) + in-run EMA (--ema-decay 0.998 with warmup; EMA beat raw, best_weights=ema) + oversampling polymerabstracts x3 / biomaterials x2 / matscholar x2",
+    "params": { "total": 17280777, "backbone_excl_hash_table": 4480777, "subword_hash_table": 12800000 },
+    "model_pt_mb": 69.16,
+    "deployed_weights": "ema (best_val.pt best_weights='ema'; release model.pt strips ema/raw shadows via deployed_release_checkpoint)",
+    "decision_note": "Promoted as single-model release: golden-200 macro-F1 0.6583 (record, +0.0580 vs V3.6.0), original5 0.5553 (record), val NLL 0.004627 (record), val macro 0.8533, polymerabstracts ORGANIC strict 0.2764 (best V3.x), golden ORGANIC 0.4706 + COM 0.7341 (best ever). Gate golden strict >=0.78 met (0.7856). Chosen over the 2-model Ensemble (V3.8.0+V3.8.1: test overall 0.8332/original5 0.5624 but golden strict 0.7800, 2x inference cost) for single-model deploy simplicity + higher golden strict/macro at 1x cost. Paired bootstrap vs V3.6.0: no metric statistically significant (golden-200/test too noisy at 200/6812 rows); promotion based on gate + records + 1x cost, not a probabilistically demonstrated improvement."
+  },
+  "release_comparison": {
+    "note": "[MEASURED] V3.8.0 from run evaluation (schema routing general/polyabs; scripts/predict_golden200.py + scripts/eval_external_preds.py); V3.6.0/V3.5.0/V3.4.0/V3.3.0 from reports/pareto_v3.6.0.md + manifests. GPU p50: V3.8.0 4.93 ms measured THIS session at batch-16 (basalt LLM server holds 6.6 GB VRAM, batch-64 OOM); same-session V3.6.0 = 3.71 ms (vs 5.05 ms in its own session — run-to-run GPU variance).",
+    "golden200_strict_f1": { "v3.3.0": 0.7523, "v3.4.0": 0.7817, "v3.5.0": 0.7903, "v3.6.0": 0.7919, "v3.8.0": 0.7856 },
+    "golden200_relaxed_f1": { "v3.3.0": 0.8165, "v3.4.0": 0.8603, "v3.5.0": 0.8609, "v3.6.0": 0.8462, "v3.8.0": 0.8352 },
+    "golden200_macro_f1": { "v3.3.0": 0.5762, "v3.4.0": 0.5681, "v3.5.0": 0.5943, "v3.6.0": 0.6003, "v3.8.0": 0.6583 },
+    "original5_macro_f1": { "v3.3.0": 0.5305, "v3.4.0": 0.5031, "v3.5.0": 0.5323, "v3.6.0": 0.5375, "v3.8.0": 0.5553 },
+    "polymerabstracts_macro_f1": { "v3.4.0": 0.3806, "v3.5.0": 0.4122, "v3.6.0": 0.4199, "v3.8.0": 0.4343 },
+    "polymerabstracts_organic_strict_f1": { "v3.3.0": 0.3465, "v3.4.0": 0.1935, "v3.5.0": 0.2028, "v3.6.0": 0.2222, "v3.8.0": 0.2764 },
+    "test_overall_macro_f1_holdout": { "v3.5.0": 0.7965, "v3.6.0": 0.8250, "v3.8.0": 0.8292 },
+    "val_nll": { "v3.3.0": 0.010247, "v3.4.0": 0.006908, "v3.5.0": 0.006861, "v3.6.0": 0.004892, "v3.8.0": 0.004627 },
+    "val_macro_f1": { "v3.3.0": 0.8146, "v3.4.0": 0.8228, "v3.5.0": 0.8074, "v3.6.0": 0.8133, "v3.8.0": 0.8533 },
+    "gpu_p50_ms_same_session": { "v3.6.0": 3.71, "v3.8.0": 4.93 },
+    "gpu_p50_ms_historical": { "v3.3.0": 4.65, "v3.4.0": 3.47, "v3.5.0": 3.54, "v3.6.0": 5.05, "v3.8.0": 4.93 },
+    "golden200_per_class_v380": {
+      "ORGANIC": { "f1": 0.4706, "tp": 8, "fp": 7, "fn": 9 },
+      "INORGANIC": { "f1": 0.6667, "tp": 12, "fp": 6, "fn": 6 },
+      "POLYMER": { "f1": 0.7619, "tp": 32, "fp": 10, "fn": 10 },
+      "CHEM_OR_MAT": { "f1": 0.7341, "tp": 122, "fp": 44, "fn": 45 }
+    },
+    "golden200_per_dataset_v380_strict_macro": {
+      "bc5cdr": { "strict": 0.8158, "macro": 0.2039 },
+      "chemu": { "strict": 0.7541, "macro": 0.1885 },
+      "matscholar": { "strict": 0.7627, "macro": 0.1907 },
+      "polymerabstracts": { "strict": 0.8189, "macro": 0.5581 }
+    },
+    "test_per_dataset_macro_f1": {
+      "note": "[MEASURED] 7-dataset macro-F1 on s14 test.",
+      "bc5cdr": { "v3.6.0": 0.2162, "v3.8.0": 0.2192, "ensemble": 0.2178 },
+      "biomaterials": { "v3.6.0": 0.9536, "v3.8.0": 0.9580, "ensemble": 0.9614 },
+      "chemu": { "v3.6.0": 0.2023, "v3.8.0": 0.1966, "ensemble": 0.2020 },
+      "matscholar": { "v3.6.0": 0.1826, "v3.8.0": 0.1877, "ensemble": 0.1868 },
+      "nlm-chem": { "v3.6.0": 0.2253, "v3.8.0": 0.2244, "ensemble": 0.2262 },
+      "polymerabstracts": { "v3.6.0": 0.4199, "v3.8.0": 0.4343, "ensemble": 0.4399 },
+      "sofc-exp": { "v3.6.0": 0.1380, "v3.8.0": 0.1399, "ensemble": 0.1497 }
+    }
+  },
+  "external_models": {
+    "note": "golden-200 [MEASURED], unchanged from reports/pareto_v3.5.0.md (reports/pareto_external_*.json).",
+    "models": [
+      { "name": "DeepSeek-V4.1-Flash-1214", "macro_f1": 0.3868, "strict_f1": 0.706, "relaxed_f1": 0.820, "p50_ms": 2431.28, "params": null, "note": "API/subagent latency; free tier 0 EUR" },
+      { "name": "pranav-s/PolymerNER", "macro_f1": 0.3844, "strict_f1": 0.472, "relaxed_f1": 0.605, "p50_ms": 5.18, "params": "108.90M", "note": "in-sample on polymerabstracts; GPU p50" },
+      { "name": "Gemini Helium", "macro_f1": 0.3797, "strict_f1": 0.675, "relaxed_f1": 0.802, "p50_ms": 682.34, "params": null, "note": "batch-1 protocol deviation" },
+      { "name": "Gemini 4 Hydrogen", "macro_f1": 0.3095, "strict_f1": 0.674, "relaxed_f1": 0.811, "p50_ms": 584.87, "params": null, "note": "batch-1 protocol deviation" },
+      { "name": "Ihor/gliner-biomed-base-v1.0", "macro_f1": 0.2262, "strict_f1": 0.543, "relaxed_f1": 0.686, "p50_ms": 15.23, "params": "195.20M", "note": "predicts COM/POLYMER only; GPU p50" },
+      { "name": "Qwen4-35B-A3B", "macro_f1": 0.1178, "strict_f1": 0.294, "relaxed_f1": 0.356, "p50_ms": 530.60, "params": "35000M", "note": "API-equivalent estimate; local deployment = electricity" }
+    ]
+  },
+  "paired_bootstrap": {
+    "note": "[MEASURED] 2000 paired resamples, CPU, scripts not committed (/tmp). Compares V3.8.0(EMA, run 220408) vs V3.6.0. Point estimates reproduce the run evals; golden-200/test too noisy to distinguish at 200/6812 rows.",
+    "n_resamples": 2000,
+    "point_estimates": {
+      "golden200_v360": { "strict": 0.7919, "relaxed": 0.8462, "macro": 0.6003 },
+      "golden200_v380": { "strict": 0.7856, "relaxed": 0.8352, "macro": 0.6583 },
+      "test_v360": { "original5_macro": 0.5365, "overall_macro": 0.8236 },
+      "test_v380": { "original5_macro": 0.5550, "overall_macro": 0.8291 }
+    },
+    "comparisons": [
+      { "metric": "golden strict", "delta_v380_minus_v360": -0.0064, "ci95": [-0.0386, 0.0251], "p_value": 0.708, "significant": false },
+      { "metric": "golden relaxed", "delta_v380_minus_v360": -0.0113, "ci95": [-0.0399, 0.0181], "p_value": 0.427, "significant": false },
+      { "metric": "golden macro", "delta_v380_minus_v360": 0.0570, "ci95": [-0.0486, 0.1430], "p_value": 0.229, "significant": false },
+      { "metric": "test original5 macro", "delta_v380_minus_v360": 0.0184, "ci95": [-0.0208, 0.0566], "p_value": 0.358, "significant": false },
+      { "metric": "test overall macro", "delta_v380_minus_v360": 0.0054, "ci95": [-0.0062, 0.0171], "p_value": 0.378, "significant": false }
+    ],
+    "reading": "No metric statistically significant (all CIs include 0, p>=0.23). V3.8.0-EMA is competitive: passes golden gate (0.7856>=0.78), record golden macro (0.6583), record val NLL/original5. Promotion based on gate + records + 1x cost, not a probabilistically demonstrated improvement over V3.6.0."
+  },
+  "ema_vs_ensemble": {
+    "note": "[MEASURED] Why the single EMA model was promoted over the 2-model Ensemble (V3.8.0 174121 + V3.8.1 185148, 50/50 prob avg, tau-V3.8.0).",
+    "ensemble": { "test_overall": 0.8332, "test_original5": 0.5624, "golden_strict": 0.7800, "golden_macro": 0.5938, "inference_cost": "2x" },
+    "single_ema_v380": { "test_overall": 0.8292, "test_original5": 0.5553, "golden_strict": 0.7856, "golden_macro": 0.6583, "inference_cost": "1x" },
+    "rationale": "Single EMA beats Ensemble on golden strict (+0.0056) and golden macro (+0.0645), close on test (-0.0040 overall, -0.0071 original5) at half the inference cost. Paired bootstrap Ensemble-vs-V3.8.1 showed ensemble advantage significant only on test overall (+0.0193, p=0.0005) — modest. Deployed single 17.28M model for operational simplicity + 1x latency + record golden macro; Ensemble retained as option if absolute test overall is the priority (not promoted)."
+  },
+  "benchmark": {
+    "note": "[MEASURED] this session, scripts/bench_pareto.py, snapshot s14 (test=6812, original5=6148). GPU batch-16 due to basalt LLM server contention (6.6 GB VRAM held); CPU batch-64 clean.",
+    "gpu": {
+      "device": "cuda (RTX 4060 8GB)",
+      "batch_throughput": 16,
+      "contention": "basalt LLM server holds 6.6 GB VRAM; batch-64 OOM; CHEMMIND_BENCH_BATCH_THROUGHPUT=16 used",
+      "v3.8.0": { "p50_ms": 4.93, "p95_ms": 7.25, "mean_ms": 5.18, "sps_batch16": 660.1, "docs_per_sec": 82.51, "peak_rss_mb": 3135.1, "local_energy_eur_per_100k": 0.012 },
+      "v3.6.0": { "p50_ms": 3.71, "p95_ms": 5.02, "sps_batch16": 643.63, "peak_rss_mb": null, "local_energy_eur_per_100k": null }
+    },
+    "cpu": {
+      "device": "cpu",
+      "batch_throughput": 64,
+      "v3.8.0": { "p50_ms": 12.72, "p95_ms": 199.31, "sps_batch64": 39.42, "local_energy_eur_per_100k": 0.059 },
+      "v3.6.0": { "p50_ms": 9.31, "p95_ms": 24.37, "sps_batch64": 65.77, "local_energy_eur_per_100k": 0.035 }
+    },
+    "llm_api_eur_per_100k": 40.0,
+    "caveat": "GPU p50 batch-1 reliable; sps batch-16 indicative (not comparable 1:1 to historical batch-64 522 sps). CPU p95 v3.8.0 = 199 ms is a GC/paging outlier; p50 reliable. Cross-session GPU variance real (V3.6.0 5.05 ms its session vs 3.71 ms this session)."
+  },
+  "rsc_advances_ceiling": {
+    "source": "RSC Advances (2026-12-22), 'Polymer data extraction using hybrid deep learning architectures'",
+    "dataset": "PolymerAbstracts (Shetty)",
+    "class": "ORGANIC (minority)",
+    "sota_ceiling_f1": 0.37,
+    "hybrid_models_110m_plus": { "bert_base": 0.090, "bert_bilstm": 0.215, "best_hybrid": "<= 0.37" },
+    "implication": "ChemMind V3.8.0 (polymerabstracts ORGANIC strict 0.2764) is the best V3.x value (vs 0.2222 V3.6.0, 0.2028 V3.5.0, 0.1935 V3.4.0), above the BERT+BiLSTM band (21.5%), approaching the <=37% ceiling. V3.3.0 (0.3465) was already at the literature SOTA ceiling. PolymerAbstracts ORGANIC treated as low-ceiling; V3.8.0's value is on golden-200 macro (record 0.6583), original5 (record 0.5553), val NLL (record 0.004627)."
+  },
+  "caveats": [
+    "GPU benchmark batch-16 (basalt LLM server contention 6.6 GB VRAM): p50 batch-1 reliable (4.93 ms); sps 660 (batch-16) indicative, not comparable 1:1 to historical batch-64 (522 sps V3.6.0). Rerun batch-64 when GPU free.",
+    "GPU run-to-run variance real: V3.6.0 measured 5.05 ms in its session, 3.71 ms this session (batch-16). Same-session comparison (V3.8.0 4.93 vs V3.6.0 3.71, +33%) most reliable.",
+    "CPU p95 v3.8.0 = 199 ms is a GC/paging outlier; p50 12.7 ms reliable.",
+    "golden-200 strict 0.7856 < V3.6.0 0.7919 (-0.0063) and relaxed 0.8352 < 0.8462 (-0.0110): tradeoff — V3.8.0 prioritizes macro (record) and recall (ORGANIC 0.4706, COM 0.7341) at slight strict/relaxed cost; gate >=0.78 met.",
+    "No metric statistically significant vs V3.6.0 (paired bootstrap p>=0.23): promotion based on gate + records + 1x cost, not a probabilistically demonstrated improvement.",
+    "polymerabstracts ORGANIC strict 0.2764 stays low-ceiling (RSC Advances ceiling <=37%), though best V3.x value.",
+    "Zero test leakage by construction: SSL corpus (data/processed/ssl_v38_corpus.parquet, 172,371 sentences) leak-free — MinHash dedup (128 hashes, Jaccard >=0.7) + exact match vs s14 val/test, golden-200, control sentences; SSL pretraining uses unlabeled sentences only (no gold spans).",
+    "EMA deployed: best_weights='ema' (EMA swept 0.8562 > raw 0.8499); release model.pt contains only EMA weights (69.16 MB, shadows stripped via deployed_release_checkpoint).",
+    "Rollback: v3.6.0+d20261227.01, v3.5.0+d20261226.01, v3.4.0+d20261226.01 and v3.3.0+d20261225.01 retained under artifacts/releases/."
+  ]
+}

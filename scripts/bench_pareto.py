@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import resource
 import sys
@@ -57,7 +58,10 @@ RELEASES_DIR = REPO / "artifacts" / "releases"
 CONTROL_PATH = REPO / "data" / "control_sentences.jsonl"
 DEFAULT_SNAPSHOT = "data/processed/s11_2026.12.25_45e86d"
 LATENCY_N = 200          # sentences used for the latency/throughput probe
-BATCH_THROUGHPUT = 64    # batch size for the throughput probe
+# Batch size for the throughput probe. Env-overridable so a shared GPU (another
+# process holding VRAM) can run a reduced-batch probe without editing the
+# methodology; default 64 keeps the canonical number.
+BATCH_THROUGHPUT = int(os.environ.get("CHEMMIND_BENCH_BATCH_THROUGHPUT", "64"))
 WARMUP = 8               # warmup iterations excluded from the timers
 SENTENCES_PER_ABSTRACT = 8
 KWH_PRICE_EUR = 0.30     # Italian residential electricity, rough 2026 average
