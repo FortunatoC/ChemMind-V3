@@ -94,9 +94,9 @@ def test_best_selection_uses_swept_with_nll_tiebreak(tmp_path, tiny_model_cfg):
     saved: list[tuple[float, float]] = []
     real_save = trainer._save_best
 
-    def spy(metrics):
+    def spy(metrics, *args, **kwargs):
         saved.append((metrics["macro_f1_swept"], metrics["nll"]))
-        real_save(metrics)
+        real_save(metrics, *args, **kwargs)
 
     with mock.patch.object(trainer, "_validate", side_effect=seq), \
             mock.patch.object(trainer, "_train_epoch", return_value=0.0), \

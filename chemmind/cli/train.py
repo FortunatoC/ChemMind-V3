@@ -80,6 +80,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--early-stopping-patience", type=int, default=7,
                         help="stop after this many epochs without val_macro_f1_swept "
                              "improvement (tie-break: lower val_nll); <= 0 disables")
+    parser.add_argument("--ema-decay", type=float, default=0.0,
+                        help="V3.9 in-run EMA of trainable weights (warmup "
+                             "min(decay,(1+step)/(10+step))); the better of raw-vs-EMA "
+                             "weights (swept macro-F1, lower NLL) is deployed as "
+                             "best_val.pt. 0.0 = off; V3.9.0 uses 0.998.")
     parser.add_argument("--replay", type=Path, default=None,
                         help="experience replay history parquet")
     parser.add_argument("--replay-ratio", type=float, default=0.3)
@@ -153,6 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         focal_gamma_neg=args.gamma_neg,
         hard_neg_weight=args.hard_neg_weight,
         early_stopping_patience=args.early_stopping_patience,
+        ema_decay=args.ema_decay,
     )
     if args.replay is not None and args.replay.exists():
         buffer = ExperienceReplayBuffer(args.replay)

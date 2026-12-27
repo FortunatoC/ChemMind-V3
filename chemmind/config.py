@@ -131,6 +131,7 @@ class TrainConfig:
     device: str = "auto"  # auto | cuda | cpu
     early_stopping_patience: int = 7  # stop after this many epochs without val_macro_f1_swept
     # improvement (tie-break: lower val_nll); <= 0 disables early stopping
+    ema_decay: float = 0.0  # V3.9 in-run EMA of trainable weights (warmup min(decay,(1+step)/(10+step))); the better of raw-vs-EMA (swept macro-F1, lower NLL) is deployed as best_val.pt. 0.0 = off; V3.9.0 uses 0.998.
 
     def resolved_num_workers(self) -> int:
         if self.num_workers is not None:

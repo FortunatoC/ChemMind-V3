@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import time
 from pathlib import Path
@@ -30,6 +31,28 @@ from chemmind.training.data import ExampleStore, make_dataloader
 from chemmind.training.losses import masked_focal_loss, mention_bce_loss
 
 CKPT_FORMAT = "chemmind-ckpt-v1"
+
+
+def _ema_effective_decay(decay: float, step: int) -> float:
+    """V3.9 EMA decay with warmup: ``min(decay, (1 + step) / (10 + step))``.
+
+    Early steps use a lower decay so the EMA tracks current weights instead of
+    staying anchored to the random init; converges to ``decay`` as ``step`` grows
+    (reaches it near step ~ 1/decay). ``decay <= 0`` -> 0.0 (EMA off).
+    """
+    if decay <= 0.0:
+        return 0.0
+    return min(decay, (1.0 + step) / (10.0 + step))
+
+
+def _pick_best_weights(raw_metrics: dict, ema_metrics: dict | None):
+    """Return ``(best_weights, best_metrics)``: the better of raw-vs-EMA by
+    (swept macro-F1, lower NLL). EMA off (ema_metrics None) -> raw."""
+    if ema_metrics is None:
+        return "raw", raw_metrics
+    raw_key = (float(raw_metrics["macro_f1_swept"]), -float(raw_metrics["nll"]))
+    ema_key = (float(ema_metrics["macro_f1_swept"]), -float(ema_metrics["nll"]))
+    return ("ema", ema_metrics) if ema_key > raw_key else ("raw", raw_metrics)
 
 # V3.8 differential-LR parameter-group split: SSL-pretrained backbone vs
 # randomly-initialised task heads. Prefixes match scripts/pretrain_ssl.py's
@@ -117,15 +140,35 @@ class Trainer:
         self.best_swept = float("-inf")  # V3.2 selection criterion
         self.best_nll = float("inf")     # tie-break for equal swept F1
         self.last_metrics: dict = {}
+        # V3.9 in-run EMA of trainable weights (warmup-decayed). Raw and EMA
+        # weights are both validated each epoch; the better one (swept macro-F1,
+        # lower NLL) is what best_val.pt deploys. Built before resume so
+        # _load_resume can restore the EMA shadow.
+        self.ema_decay = float(train_cfg.ema_decay)
+        self.ema_model = None
+        if self.ema_decay > 0:
+            self.ema_model = copy.deepcopy(self.model)
+            self.ema_model.eval()
+            for p in self.ema_model.parameters():
+                p.requires_grad_(False)
         if resume_path is not None:
             self._load_resume(resume_path)
 
     # -- checkpoints ---------------------------------------------------------
 
-    def _checkpoint_payload(self, include_optimizer: bool) -> dict:
+    def _checkpoint_payload(
+        self, include_optimizer: bool, deploy_ema: bool = False
+    ) -> dict:
+        # deploy_ema: best_val.pt stores the winning (raw-or-EMA) weights under
+        # "model" (the deployable artifact). "raw"/"ema" always carry both
+        # shadows when EMA is on, so raw-vs-EMA is comparable from one run.
+        model_src = (
+            self.ema_model if (deploy_ema and self.ema_model is not None)
+            else self.model
+        )
         payload = {
             "format": CKPT_FORMAT,
-            "model": self.model.state_dict(),
+            "model": model_src.state_dict(),
             "config": {"model": self.model_cfg.to_dict(), "train": self.train_cfg.to_dict()},
             "epoch": self.epoch,
             "step": self.step,
@@ -134,6 +177,9 @@ class Trainer:
             "best_nll": self.best_nll,
             "rng": capture_rng_state(),
         }
+        if self.ema_model is not None:
+            payload["raw"] = self.model.state_dict()
+            payload["ema"] = self.ema_model.state_dict()
         if include_optimizer:
             payload["optimizer"] = self.optimizer.state_dict()
             if self.scheduler is not None:
@@ -144,14 +190,37 @@ class Trainer:
         atomic_torch_save(self._checkpoint_payload(include_optimizer=True),
                           self.run_dir / "last_resume.pt")
 
-    def _save_best(self, metrics: dict) -> None:
-        payload = self._checkpoint_payload(include_optimizer=False)
+    def _save_best(
+        self,
+        metrics: dict,
+        best_weights: str = "raw",
+        raw_metrics: dict | None = None,
+        ema_metrics: dict | None = None,
+    ) -> None:
+        payload = self._checkpoint_payload(
+            include_optimizer=False, deploy_ema=(best_weights == "ema")
+        )
         payload["metrics"] = metrics
+        payload["best_weights"] = best_weights
+        if raw_metrics is not None:
+            payload["raw_metrics"] = {
+                k: raw_metrics[k] for k in ("macro_f1", "macro_f1_swept", "nll")
+            }
+        if ema_metrics is not None:
+            payload["ema_metrics"] = {
+                k: ema_metrics[k] for k in ("macro_f1", "macro_f1_swept", "nll")
+            }
         atomic_torch_save(payload, self.run_dir / "best_val.pt")
 
-    def _log_metrics(self, metrics: dict) -> None:
+    def _log_metrics(
+        self,
+        metrics: dict,
+        raw_metrics: dict | None = None,
+        ema_metrics: dict | None = None,
+    ) -> None:
         """Append per-epoch metrics (per-class P/R/F1, NLL, wall time) to
-        ``metrics.jsonl`` in the run dir for post-hoc reporting."""
+        ``metrics.jsonl`` in the run dir for post-hoc reporting. When EMA is on,
+        also logs raw-vs-EMA swept F1 / NLL so one run compares both."""
         record = {
             "epoch": metrics["epoch"],
             "macro_f1": round(metrics["macro_f1"], 6),
@@ -161,7 +230,14 @@ class Trainer:
             "avg_train_loss": round(metrics["avg_train_loss"], 6),
             "epoch_seconds": metrics["epoch_seconds"],
             "per_class": metrics["per_class"],
+            "best_weights": metrics.get("best_weights"),
         }
+        if raw_metrics is not None:
+            record["raw_macro_f1_swept"] = round(raw_metrics["macro_f1_swept"], 6)
+            record["raw_nll"] = round(raw_metrics["nll"], 6)
+        if ema_metrics is not None:
+            record["ema_macro_f1_swept"] = round(ema_metrics["macro_f1_swept"], 6)
+            record["ema_nll"] = round(ema_metrics["nll"], 6)
         with open(self.run_dir / "metrics.jsonl", "a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -170,6 +246,13 @@ class Trainer:
         if ckpt.get("format") != CKPT_FORMAT:
             raise ValueError(f"unsupported checkpoint format: {ckpt.get('format')!r}")
         self.model.load_state_dict(ckpt["model"])
+        if self.ema_model is not None:
+            ema_sd = ckpt.get("ema")
+            # Pre-V3.9 checkpoints carry no EMA shadow: seed it from the live
+            # weights so the next step continues the average.
+            self.ema_model.load_state_dict(
+                ema_sd if ema_sd is not None else ckpt["model"]
+            )
         self.optimizer.load_state_dict(ckpt["optimizer"])
         self.epoch = int(ckpt.get("epoch", 0))
         self.step = int(ckpt.get("step", 0))
@@ -236,6 +319,15 @@ class Trainer:
             # backward OUTSIDE autocast (ADR-6)
             loss.backward()
             self.optimizer.step()
+            if self.ema_model is not None:
+                # V3.9 EMA update on fp32 master weights (no grad, no autocast),
+                # warmup-decayed so early epochs track current weights.
+                eff = _ema_effective_decay(self.ema_decay, self.step)
+                with torch.no_grad():
+                    for ema_p, p in zip(
+                        self.ema_model.parameters(), self.model.parameters()
+                    ):
+                        ema_p.mul_(eff).add_(p, alpha=1.0 - eff)
             if self.scheduler is not None:
                 self.scheduler.step()
             self.step += 1
@@ -247,8 +339,9 @@ class Trainer:
 
     # -- validation ----------------------------------------------------------
 
-    def _validate(self) -> dict:
-        self.model.eval()
+    def _validate(self, model: torch.nn.Module | None = None) -> dict:
+        eval_model = model if model is not None else self.model
+        eval_model.eval()
         # calib["temperature"] is a scalar or a per-class (C,) list; logits_to_probs
         # handles both. (NLL below is computed on raw logits, i.e. T=1.)
         temperature = self.calib.get("temperature", 1.0)
@@ -279,7 +372,7 @@ class Trainer:
             for batch in self.val_loader:
                 batch = self._to_device(batch)
                 with torch.autocast("cuda", dtype=torch.bfloat16, enabled=autocast_on):
-                    out = self.model(
+                    out = eval_model(
                         batch["buckets"], batch["byte_ids"], batch["seq_len"], None,
                         polyabs_mask=batch.get("polyabs_mask"),
                     )
@@ -374,14 +467,21 @@ class Trainer:
             self.epoch = epoch
             t0 = time.time()
             avg_loss = self._train_epoch(epoch)
-            metrics = self._validate()
+            raw_metrics = self._validate(self.model)
+            ema_metrics = (
+                self._validate(self.ema_model) if self.ema_model is not None else None
+            )
+            best_weights, metrics = _pick_best_weights(raw_metrics, ema_metrics)
+            metrics = dict(metrics)
             metrics["avg_train_loss"] = avg_loss
             metrics["epoch"] = epoch
             metrics["epoch_seconds"] = round(time.time() - t0, 2)
+            metrics["best_weights"] = best_weights
             self.last_metrics = metrics
-            self._log_metrics(metrics)
+            self._log_metrics(metrics, raw_metrics, ema_metrics)
             # best_val selection (V3.2): primary = per-class swept macro-F1,
-            # tie-break = lower val NLL (replaces macro_f1 @ tau=0.5).
+            # tie-break = lower val NLL (replaces macro_f1 @ tau=0.5). Applied to
+            # the better of raw-vs-EMA weights this epoch.
             swept = float(metrics["macro_f1_swept"])
             nll = float(metrics["nll"])
             improved = swept > self.best_swept + _IMPROVE_EPS or (
@@ -393,7 +493,7 @@ class Trainer:
                 self.best_nll = nll
                 self.best_metric = swept
                 no_improve = 0
-                self._save_best(metrics)
+                self._save_best(metrics, best_weights, raw_metrics, ema_metrics)
             else:
                 no_improve += 1
             # Checkpoint AFTER the epoch: ``epoch`` stores completed epochs, so
