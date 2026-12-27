@@ -8,6 +8,7 @@ from chemmind.decoding.resolver import (
     dp_disjoint_reference,
     logits_to_probs,
     merge_adjacent_entities,
+    merge_iupac_entities,
     prune_spans_by_mention,
 )
 
@@ -19,5 +20,6 @@ __all__ = [
     "dp_disjoint_reference",
     "logits_to_probs",
     "merge_adjacent_entities",
+    "merge_iupac_entities",
     "prune_spans_by_mention",
 ]

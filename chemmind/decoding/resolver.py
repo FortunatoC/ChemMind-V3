@@ -341,3 +341,139 @@ def merge_adjacent_entities(entities: list[Entity]) -> list[Entity]:
                 continue
         merged.append(e)
     return merged
+
+
+# --- V3.7: IUPAC-aware post-decode merge (opt-in; base tokenization untouched) --
+
+# Connector characters allowed inside a merge gap: brackets, hyphens (ASCII +
+# unicode variants), commas, apostrophes and digits. Letters NEVER qualify, so
+# English conjunctions ("and", "or", "in", "with", "of") and the "/" separator
+# of distinct materials ("PCL/gelatin") always reject the merge.
+_IUPAC_GAP_CHARS = frozenset("()[]-–—,'") | frozenset("0123456789")
+# Uppercase stereo descriptors. They may appear inside connector gaps ("(R)-",
+# "(2S,3S)-") or stand ALONE (the gap must then be exactly one of them); the
+# "at least one connector char" rule in _iupac_gap_mergeable keeps multi-letter
+# words ("or", "on", "so", "no") from ever qualifying.
+_IUPAC_STEREO_CHARS = frozenset("RSEZNO")
+
+
+def _iupac_gap_mergeable(gap: str) -> bool:
+    """True when ``gap`` (the raw TEXT between two entities) is pure chemical
+    connector.
+
+    Rules, in order:
+
+    1. A whitespace-adjacent bracket or comma in the RAW gap rejects the merge
+       (" (", "( ", ", ", " ,"). Those separate a name from a parenthetical
+       abbreviation ("... diacrylate (PEGDA)") or list distinct materials
+       ("strontium hexaferrite, Fe12O19Sr") — distinct gold spans. IUPAC-
+       internal connectors are tight ("poly(lactic", "2,6(", "co-glycolic").
+       Hyphens/digits/quotes/apostrophes MAY keep surrounding whitespace
+       (" - " locant separators inside IUPAC names still merge).
+    2. A whitespace-ONLY gap does NOT merge: "zinc oxide" / "curcumin alginate"
+       are distinct gold spans, so space-separated fragments stay separate.
+    3. After stripping, every character must be a chemical connector
+       (:data:`_IUPAC_GAP_CHARS`: brackets/hyphens/commas/apostrophes/digits)
+       or a stereo-descriptor character (:data:`_IUPAC_STEREO_CHARS`), AND the
+       gap must contain at least one connector character. So lone stereo
+       characters (R/S/E/Z/N/O) qualify, but multi-letter words never do:
+       "or"/"on" are stereo letters with no connector, "and"/"in"/"with"
+       contain non-connector letters.
+    """
+    stripped = gap.strip()
+    if not stripped:
+        return False
+    for i, ch in enumerate(gap):
+        if ch in "()[],":
+            if (i > 0 and gap[i - 1].isspace()) or (
+                    i + 1 < len(gap) and gap[i + 1].isspace()):
+                return False
+    if not all(ch in _IUPAC_GAP_CHARS or ch in _IUPAC_STEREO_CHARS
+               for ch in stripped):
+        return False
+    if any(ch in _IUPAC_GAP_CHARS for ch in stripped):
+        return True
+    return len(stripped) == 1  # lone stereo descriptor
+
+
+def _iupac_labels_compatible(a: str, b: str) -> str | None:
+    """Merged label for two adjacent entities, or ``None`` when incompatible.
+
+    Identical labels merge into themselves; a CHEM_OR_MAT fragment may merge
+    with any chemical class (the merged label becomes CHEM_OR_MAT). Two
+    DIFFERENT concrete classes (ORGANIC + INORGANIC) do NOT merge: composite
+    names are annotated per-component in gold, fusing them would destroy both
+    gold spans.
+    """
+    if a == b:
+        return a
+    if a == "CHEM_OR_MAT" or b == "CHEM_OR_MAT":
+        return "CHEM_OR_MAT"
+    return None
+
+
+def merge_iupac_entities(
+    entities: list[Entity],
+    char_spans: list[tuple[int, int]],
+    text: str,
+    *,
+    max_gap_chars: int = 8,
+) -> list[Entity]:
+    """Opt-in V3.7 post-decode reassembly of IUPAC-name fragments.
+
+    Long IUPAC names (gold ``L > L_max``) arrive as several fragments when the
+    decoder splits them at bracket/hyphen/comma boundaries (``poly`` +
+    ``(lactic-co-glycolic acid)``). Two consecutive entities are merged only
+    when ALL hold:
+
+    - they do not overlap in tokens (``prev.end <= next.start``);
+    - the TEXT between them (``text[prev_char_end : next_char_start]``) is
+      pure chemical connector — see :func:`_iupac_gap_mergeable`;
+    - the raw gap is at most ``max_gap_chars`` characters;
+    - labels are compatible (:func:`_iupac_labels_compatible`).
+
+    NEVER merges across English words ("Doxorubicin and cisplatin", "extract
+    of cinchona") or across "/" between distinct materials ("PCL/gelatin"):
+    those gaps contain letters or "/" and reject. Whitespace-only gaps do not
+    merge. Whitespace-adjacent brackets/commas (" (", ", ") do NOT merge:
+    those separate a name from a parenthetical abbreviation
+    (``... diacrylate (PEGDA)``) or list distinct materials (``X, Y``); tight
+    IUPAC connectors (``poly(lactic``, ``2,6(``, `` - ``) still merge.
+
+    Base tokenization is NOT touched: this is a post-decode, opt-in reassembly.
+    Callers pass the char span of each entity, e.g.
+    ``(token_starts[e.start], token_ends[e.end - 1])``. The merged entity
+    spans both fragments with the maximum score; output is sorted by
+    (start, end, label) and re-running on the output merges nothing further.
+    NOT applied inside :func:`decode`::
+
+        entities = merge_iupac_entities(decode(...)[b], char_spans, text)
+    """
+    if len(entities) <= 1:
+        return sorted(entities, key=lambda e: (e.start, e.end, e.label))
+    ordered = sorted(
+        zip(entities, char_spans),
+        key=lambda pair: (pair[0].start, pair[0].end, pair[0].label),
+    )
+    merged: list[tuple[Entity, tuple[int, int]]] = []
+    for ent, cspan in ordered:
+        if merged:
+            prev, pcspan = merged[-1]
+            label = (
+                _iupac_labels_compatible(prev.label, ent.label)
+                if prev.end <= ent.start and pcspan[1] <= cspan[0]
+                else None
+            )
+            gap = text[pcspan[1] : cspan[0]] if pcspan[1] <= cspan[0] else ""
+            if (
+                label is not None
+                and len(gap) <= max_gap_chars
+                and _iupac_gap_mergeable(gap)
+            ):
+                merged[-1] = (
+                    Entity(prev.start, ent.end, label, max(prev.score, ent.score)),
+                    (pcspan[0], cspan[1]),
+                )
+                continue
+        merged.append((ent, cspan))
+    return [ent for ent, _ in merged]

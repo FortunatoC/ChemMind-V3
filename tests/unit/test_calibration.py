@@ -79,7 +79,7 @@ def test_calibration_recovers_perfect_f1_on_separable_logits():
 # --- s9: rare-class tau guard --------------------------------------------------
 
 
-def _fake_result_fn(recall_ok_below, f1_fn):
+def _fake_result_fn(recall_ok_below, f1_fn, precision=0.40):
     """``_result_at`` stub keyed on the probed tau[0] (class ORGANIC)."""
     def _fake(batches, temperature, tau, l_max):
         t = float(tau[0])
@@ -88,6 +88,7 @@ def _fake_result_fn(recall_ok_below, f1_fn):
                 "ORGANIC": {
                     "f1": f1_fn(t),
                     "recall": 0.40 if t <= recall_ok_below else 0.05,
+                    "precision": precision,
                 }
             },
             "macro_f1": 0.0,

@@ -26,15 +26,24 @@ from chemmind.taxonomy import CLASSES
 T_GRID = np.geomspace(0.25, 4.0, 15)
 TAU_GRID = np.arange(0.05, 0.951, 0.05)
 
-# Rare-class guard (s9): on small val samples the F1-optimal tau can be an
-# extreme that zeroes recall (s8: tau_ORGANIC=0.80 chosen from 44 val spans,
-# test ORGANIC recall collapsed to 0.11). For classes with fewer than
-# RARE_CLASS_MIN_POSITIVES val gold spans: cap tau at RARE_TAU_CAP and, when
-# any capped candidate keeps val recall >= RARE_RECALL_FLOOR, pick the best F1
-# among those; otherwise the best F1 under the cap.
+# Rare-class guard (s9 + V3.7 fix): on small val samples the F1-optimal tau can
+# be an extreme that zeroes recall (s8: tau_ORGANIC=0.80 chosen from 44 val
+# spans, test ORGANIC recall collapsed to 0.11). For classes with fewer than
+# RARE_CLASS_MIN_POSITIVES val gold spans: cap tau at RARE_TAU_CAP, then keep
+# only candidates satisfying ALL of (V3.7: the recall floor ALONE once pinned
+# tau=0.20 with val precision 0.071 / F1 0.1117 over tau=0.65 with precision
+# 0.200 / F1 0.1493 — a catastrophic-precision collapse):
+#   - val recall    >= RARE_RECALL_FLOOR    (the original s8 guard),
+#   - val precision >= RARE_MIN_PRECISION   (no precision collapse),
+#   - val F-beta    >= best - RARE_F1_TOLERANCE (the floor may not sacrifice
+#     more than this much F1 vs the best capped candidate).
+# If NO capped candidate satisfies all three, fall back to the best F1 under
+# the cap (the guard never does worse than plain F1 argmax).
 RARE_CLASS_MIN_POSITIVES = 100
 RARE_TAU_CAP = 0.65
 RARE_RECALL_FLOOR = 0.25
+RARE_MIN_PRECISION = 0.10
+RARE_F1_TOLERANCE = 0.02
 
 
 def collect_val_arrays(
@@ -247,6 +256,31 @@ def _class_val_positives(batches: list[dict], c: int) -> int:
     return n
 
 
+def _apply_rare_guard(
+    scored: list[tuple[float, float, float, float]],
+    rare: bool,
+) -> list[tuple[float, float, float, float]]:
+    """Filter rare-class tau candidates; entries are ``(tau, f_beta, recall,
+    precision)``.
+
+    When ``rare``, keep candidates with val recall >= RARE_RECALL_FLOOR AND
+    val precision >= RARE_MIN_PRECISION AND f_beta >= best_f_beta -
+    RARE_F1_TOLERANCE. If none qualifies, return the unfiltered list (best F1
+    under the tau cap). Non-rare classes pass through untouched. Pure function:
+    unit-testable with synthetic sweep numbers (no batches needed).
+    """
+    if not rare or not scored:
+        return scored
+    best = max(s[1] for s in scored)
+    feasible = [
+        s for s in scored
+        if s[2] >= RARE_RECALL_FLOOR
+        and s[3] >= RARE_MIN_PRECISION
+        and s[1] >= best - RARE_F1_TOLERANCE
+    ]
+    return feasible if feasible else scored
+
+
 def _best_tau_for_class(
     batches: list[dict],
     temperature,
@@ -271,11 +305,15 @@ def _best_tau_for_class(
     """
     cls = CLASSES[c]
     rare = _class_val_positives(batches, c) < RARE_CLASS_MIN_POSITIVES
-    candidates = [t for t in tau_grid if not rare or float(t) <= RARE_TAU_CAP]
+    # +1e-9: the cap IS a grid point, but np.arange(0.05, 0.951, 0.05) stores
+    # it as 0.6500000000000001 (float accumulation) — a bare <= would drop the
+    # cap point itself and the guard would never see tau=0.65.
+    candidates = [t for t in tau_grid
+                  if not rare or float(t) <= RARE_TAU_CAP + 1e-9]
     if not candidates:  # custom grid entirely above the cap: fall back to it
         candidates = list(tau_grid)
     supervised_datasets = _supervised_datasets(batches, c) if balance_datasets else []
-    scored: list[tuple[float, float, float]] = []
+    scored: list[tuple[float, float, float, float]] = []
     for candidate in candidates:
         probe = tau_base.copy()
         probe[c] = candidate
@@ -294,7 +332,9 @@ def _best_tau_for_class(
             score = (
                 float(np.mean(per_dataset_scores)) if per_dataset_scores else 0.0
             )
-            recall = overall["per_class"][cls]["recall"]
+            pc = overall["per_class"][cls]
+            recall = pc["recall"]
+            precision = pc["precision"]
         else:
             pc = _result_at(batches, temperature, probe, l_max)["per_class"][cls]
             # beta=1 scores the canonical F1 field (identical to fbeta(P,R,1));
@@ -305,11 +345,9 @@ def _best_tau_for_class(
                 else fbeta_score(pc["precision"], pc["recall"], f_beta)
             )
             recall = pc["recall"]
-        scored.append((float(candidate), score, recall))
-    if rare:
-        feasible = [s for s in scored if s[2] >= RARE_RECALL_FLOOR]
-        if feasible:
-            scored = feasible
+            precision = pc["precision"]
+        scored.append((float(candidate), score, recall, precision))
+    scored = _apply_rare_guard(scored, rare)
     return max(scored, key=lambda s: s[1])[0]
 
 
