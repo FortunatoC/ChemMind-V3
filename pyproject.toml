@@ -3,6 +3,7 @@ name = "chemmind"
 version = "3.8.0"
 description = "Open-vocabulary biomedical & materials chemical named-entity recognition (spans L=1..12, multi-label)"
 readme = "README.md"
+license = "Apache-2.0"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "torch>=2.16",
