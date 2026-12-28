@@ -27,6 +27,14 @@ chemmind-predict = "chemmind.cli.predict:main"
 dev = [
     "pytest>=8",
 ]
+# HF/ONNX export bundle (scripts/export_hf_bundle.py + tests/unit/test_export_parity.py).
+# Optional on purpose: the core install stays torch-only; add with `uv sync --group export`.
+export = [
+    "safetensors>=0.4",
+    "onnx>=1.17",
+    "onnxscript>=0.3",  # torch.onnx dynamo export function library
+    "onnxruntime>=1.20",  # CPU parity harness (in-process ONNX Runtime target)
+]
 
 [build-system]
 requires = ["hatchling"]

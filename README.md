@@ -104,6 +104,20 @@ uv run pytest -m gpu              # NVIDIA GPU: bfloat16 + determinism
 uv run pytest -m "not network"   # pre-deploy
 ```
 
+### HF/ONNX export bundle
+
+The optional `export` dependency group packages a release into
+`artifacts/hf_bundle/ChemMind-V<ver>/`: float32 safetensors master (zero
+pickle), a single-file ONNX graph with dynamic axes (batch/seq/subwords/bytes)
+for CPU inference without PyTorch (via onnxruntime), model card,
+calibration and sha256 manifest. PyTorch ↔ ONNX Runtime parity is enforced by
+`tests/unit/test_export_parity.py` (skipped without the group or a release):
+
+```bash
+uv sync --group export
+uv run --no-sync python scripts/export_hf_bundle.py --verify
+```
+
 ## Layout
 
 ```
@@ -117,7 +131,7 @@ chemmind/
   release.py    release build + deployed-checkpoint stripping (EMA-only model.pt)
   calibration.py · metrics.py · retrain.py · determinism.py · taxonomy.py · config.py
 tests/          unit / integration / gpu / slow / network
-scripts/        package_release.py · bench_pareto.py · build_ssl_corpus.py
+scripts/        package_release.py · export_hf_bundle.py · bench_pareto.py · build_ssl_corpus.py
 docs/           pattern-decisions.md · spec-traceability.md
 GATES.md        acceptance ledger
 LICENSE         Apache-2.0
