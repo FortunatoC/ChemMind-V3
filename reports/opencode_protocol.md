@@ -5,7 +5,7 @@
 ## 0. Prerequisiti
 
 ```bash
-cd /home/pc/Documenti/Workspace/ChemMind-V3
+cd <REPO_ROOT>
 # verifica che runner + scorer rispondano:
 uv run --no-sync python scripts/run_external_pareto.py --help
 uv run --no-sync python scripts/eval_external_preds.py  --help

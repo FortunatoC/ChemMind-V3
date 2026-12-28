@@ -21,7 +21,7 @@ import json
 import sys
 from pathlib import Path
 
-REPO = Path("/home/pc/Documenti/Workspace/ChemMind-V3")
+REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from chemmind.config import PipelineConfig
 from chemmind.ingestion.pipeline import _write_dataset_chunks, load_examples

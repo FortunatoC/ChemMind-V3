@@ -8,6 +8,8 @@ of 1–12 tokens with multi-label classification (`ORGANIC`, `INORGANIC`,
 `POLYMER`, `CHEM_OR_MAT`), calibrated per-class thresholds, and deterministic
 decoding — no generative decoding, no prompt engineering.
 
+**Pretrained weights (torch-free):** [huggingface.co/FortunatoC/ChemMind-V3](https://huggingface.co/FortunatoC/ChemMind-V3) — `model.onnx` + standalone `inference.py` for CPU inference from raw text, no PyTorch, no GitHub clone.
+
 The deployed release (**V3.8.0**) is a single 17.3M-parameter model (EMA
 weights, SSL-pretrained backbone) that reaches a record golden-200 macro-F1
 of **0.6583** and `original5` macro-F1 of **0.5553**, at ≈5 ms p50 latency

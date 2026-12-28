@@ -24,7 +24,7 @@ from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
-REPO = Path("/home/pc/Documenti/Workspace/ChemMind-V3")
+REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
 from chemmind.config import PipelineConfig
