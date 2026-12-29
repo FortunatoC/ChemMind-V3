@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import time
 from pathlib import Path
 
@@ -58,6 +59,48 @@ def _pick_best_weights(raw_metrics: dict, ema_metrics: dict | None):
 # randomly-initialised task heads. Prefixes match scripts/pretrain_ssl.py's
 # _BACKBONE_PREFIXES so everything --init-backbone loads lands in group 0.
 BACKBONE_PREFIXES = ("subword.", "char_cnn.", "context.", "mhsa.")
+
+_CONTEXT_BLOCK_RE = re.compile(r"^context\.blocks\.(\d+)\.")
+
+
+def load_init_backbone(model: torch.nn.Module, backbone_sd: dict,
+                       zero_unseen_blocks: bool = True):
+    """Partial-load a pretrained backbone ``state_dict`` into ``model``.
+
+    Loads every tensor whose name AND shape match (``strict=False``); tensors the
+    backbone lacks (task heads, or ID-CNN blocks deeper than the pretrained depth)
+    keep their model init. When ``zero_unseen_blocks`` and the model stacks deeper
+    ``context.blocks.*`` than the backbone, the extra blocks' ``conv`` weight+bias
+    are zeroed: a :class:`~chemmind.model.context.DilatedBlock` is residual
+    (``out = dropout(norm(gelu(conv(h)))) + h``), so ``conv == 0`` gives
+    ``gelu(0) = norm(0) = 0`` and ``out == h`` — the extra block is the **identity**
+    at step 0, leaving the pretrained backbone undisturbed (a clean "more of the
+    same" control when adding ID-CNN depth beyond the SSL depth). Gradients still
+    flow (``gelu'(0) = 0.5``), so each extra block trains from identity.
+
+    Returns ``(n_loaded, skipped_keys, zeroed_block_indices)``.
+    """
+    model_sd = model.state_dict()
+    new_sd = {k: v for k, v in backbone_sd.items()
+              if k in model_sd and model_sd[k].shape == v.shape}
+    skipped = [k for k in backbone_sd if k not in new_sd]
+    model.load_state_dict(new_sd, strict=False)
+
+    zeroed: list[int] = []
+    if zero_unseen_blocks:
+        context = getattr(model, "context", None)
+        if context is not None and hasattr(context, "blocks"):
+            bb_blocks = {int(m.group(1)) for k in backbone_sd
+                         if (m := _CONTEXT_BLOCK_RE.match(k))}
+            model_blocks = {int(m.group(1)) for k in model_sd
+                            if (m := _CONTEXT_BLOCK_RE.match(k))}
+            for i in sorted(model_blocks - bb_blocks):
+                if i < len(context.blocks):
+                    with torch.no_grad():
+                        context.blocks[i].conv.weight.zero_()
+                        context.blocks[i].conv.bias.zero_()
+                    zeroed.append(i)
+    return len(new_sd), skipped, zeroed
 
 
 def build_optimizer(model: torch.nn.Module, train_cfg, device: str):

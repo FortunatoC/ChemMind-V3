@@ -20,7 +20,7 @@ from chemmind.training.data import (
     split_for_training,
 )
 from chemmind.training.replay import ExperienceReplayBuffer, build_replay_rows
-from chemmind.training.trainer import Trainer
+from chemmind.training.trainer import Trainer, load_init_backbone
 
 
 def resolve_mode(args_mode: str, run_root: Path, resume: str = "auto") -> str:
@@ -229,12 +229,10 @@ def main(argv: list[str] | None = None) -> int:
         bb = torch_load(bb_path)
         if isinstance(bb, dict) and isinstance(bb.get("model"), dict):
             bb = bb["model"]  # tolerate a full checkpoint payload
-        model_sd = model.state_dict()
-        new_sd = {k: v for k, v in bb.items()
-                  if k in model_sd and model_sd[k].shape == v.shape}
-        skipped = [k for k in bb if k not in new_sd]
-        model.load_state_dict(new_sd, strict=False)
-        msg = f"init-backbone: loaded {len(new_sd)} backbone tensors from {bb_path}"
+        loaded, skipped, zeroed = load_init_backbone(model, bb)
+        msg = f"init-backbone: loaded {loaded} backbone tensors from {bb_path}"
+        if zeroed:
+            msg += f"; zero-init identity blocks {zeroed} (deeper than backbone)"
         if skipped:
             msg += f"; skipped {len(skipped)} (missing/shape): {skipped[:5]}"
         print(msg)
