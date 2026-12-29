@@ -210,3 +210,46 @@ def test_focal_hard_neg_weight_ignores_positive_term():
     base = masked_focal_loss(logits, targets, mask)
     scaled = masked_focal_loss(logits, targets, mask, hard_neg_weight=3.0)
     assert torch.allclose(base, scaled, atol=1e-6)
+
+
+def test_focal_label_smoothing_zero_is_identity():
+    logits, targets, mask = _inputs()
+    base = masked_focal_loss(logits, targets, mask)
+    zero = masked_focal_loss(logits, targets, mask, label_smoothing=0.0)
+    assert torch.allclose(base, zero, atol=1e-6)
+
+
+def test_focal_label_smoothing_changes_loss():
+    logits, targets, mask = _inputs()
+    base = masked_focal_loss(logits, targets, mask)
+    smoothed = masked_focal_loss(logits, targets, mask, label_smoothing=0.1)
+    assert not torch.allclose(base, smoothed)
+
+
+def test_focal_label_smoothing_matches_manual_formula():
+    # y_s = y*(1-eps) + 0.5*eps applied to targets == label_smoothing=eps.
+    logits, targets, mask = _inputs()
+    eps = 0.1
+    targets_s = targets * (1.0 - eps) + 0.5 * eps
+    manual = masked_focal_loss(logits, targets_s, mask)
+    via_kw = masked_focal_loss(logits, targets, mask, label_smoothing=eps)
+    assert torch.allclose(manual, via_kw, atol=1e-6)
+
+
+def test_focal_label_smoothing_respects_span_class_ignore():
+    # ignoring every (span, class) pair zeroes the loss for ANY eps: smoothing
+    # never leaks gradient through ignored entries.
+    logits, targets, mask = _inputs()
+    ignore = torch.ones(2, 6, 4, dtype=torch.bool)
+    loss = masked_focal_loss(logits, targets, mask,
+                             span_class_ignore=ignore, label_smoothing=0.1)
+    assert loss.item() == 0.0
+
+
+def test_focal_label_smoothing_respects_class_mask():
+    # a fully class-masked batch contributes nothing for ANY eps (the mask wins
+    # over smoothing).
+    logits, targets, mask = _inputs()
+    cm = torch.zeros(2, 4)  # mask every class of every example
+    loss = masked_focal_loss(logits, targets, mask, class_mask=cm, label_smoothing=0.1)
+    assert loss.item() == 0.0

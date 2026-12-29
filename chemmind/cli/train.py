@@ -72,7 +72,11 @@ def main(argv: list[str] | None = None) -> int:
                         "default falls back to focal_gamma=2.0")
     parser.add_argument("--hard-neg-weight", type=float, default=1.0,
                         help="scalar multiplier on the negative loss term (pos/neg "
-                        "balance; 1.0 = unchanged, <1.0 reduces negative dominance)")
+                             "balance; 1.0 = unchanged, <1.0 reduces negative dominance)")
+    parser.add_argument("--label-smoothing", type=float, default=0.0,
+                        help="V3.10: label smoothing eps for the span focal loss, "
+                             "y_s = y*(1-eps) + 0.5*eps (0.0 = off; default. Keeps "
+                             "class_mask/span_ignored zeroed, so no gradient there).")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--num-workers", type=int, default=None)
@@ -102,6 +106,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="V3.5: add the residual PolyabsAdapter head (ORGANIC "
                              "decoupling for polymerabstracts + polydb-organic). "
                              "Zero-init identity at start; train on polyabs rows.")
+    parser.add_argument("--span-bottleneck", type=int, default=None, metavar="WIDTH",
+                        help="V3.10: replace the dense spans.interaction Conv2d"
+                             "(528,528,k=3) with a residual bottleneck "
+                             "Conv2d(d,W,1)->GELU->Conv2d(W,W,3)->GELU->Conv2d(W,d,1)"
+                             " + residual (e.g. 192: ~1.96M fewer params, ~56%% of "
+                             "the V3.8 backbone). Omit -> dense conv (V3.8 default, "
+                             "strict-load compatible).")
     parser.add_argument("--init-backbone", default=None, metavar="PATH",
                         help="V3.6: initialise the backbone (subword/char_cnn/context/"
                              "mhsa) from an SSL pretrain state_dict "
@@ -137,7 +148,8 @@ def main(argv: list[str] | None = None) -> int:
         train_rows = oversample_rows(train_rows, oversample)
     dataset_ids = build_dataset_ids(rows)
 
-    model_cfg = build_model_cfg(args.no_mhsa, args.dilations, args.use_polyabs_head)
+    model_cfg = build_model_cfg(args.no_mhsa, args.dilations, args.use_polyabs_head,
+                                args.span_bottleneck)
 
     mode = resolve_mode(args.mode, args.run_root, args.resume)
     train_cfg = TrainConfig(
@@ -157,6 +169,7 @@ def main(argv: list[str] | None = None) -> int:
         focal_gamma_pos=args.gamma_pos,
         focal_gamma_neg=args.gamma_neg,
         hard_neg_weight=args.hard_neg_weight,
+        label_smoothing=args.label_smoothing,
         early_stopping_patience=args.early_stopping_patience,
         ema_decay=args.ema_decay,
     )

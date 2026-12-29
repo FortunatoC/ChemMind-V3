@@ -40,6 +40,10 @@ class ModelConfig:
     # is added and is an identity at init (predictions unchanged until trained).
     use_polyabs_head: bool = False
     polyabs_bottleneck: int = 32
+    # V3.10 — optional residual bottleneck for spans.interaction. None keeps the
+    # dense Conv2d(528,528,k=3) (byte-identical V3.0-V3.8 => strict load of old
+    # checkpoints); an int (e.g. 192) swaps in SpanBottleneck (fewer params/MACs).
+    span_bottleneck: int | None = None
 
     @property
     def d_in(self) -> int:
@@ -88,7 +92,8 @@ class ModelConfig:
 
 
 def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
-                    use_polyabs_head: bool = False) -> ModelConfig:
+                    use_polyabs_head: bool = False,
+                    span_bottleneck: int | None = None) -> ModelConfig:
     """ModelConfig with optional overrides for single-variable architecture ablations.
 
     No overrides reproduces the V3.8.0 default backbone unchanged (8 ID-CNN
@@ -104,6 +109,8 @@ def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
         cfg = replace(cfg, dilations=tuple(int(x) for x in dilations.split(",") if x.strip()))
     if use_polyabs_head:
         cfg = replace(cfg, use_polyabs_head=True)
+    if span_bottleneck is not None:
+        cfg = replace(cfg, span_bottleneck=span_bottleneck)
     return cfg
 
 
@@ -124,6 +131,9 @@ class TrainConfig:
     focal_gamma_pos: float | None = None  # asymmetric focal: positive-term exponent (None -> focal_gamma)
     focal_gamma_neg: float | None = None  # asymmetric focal: negative-term exponent (None -> focal_gamma)
     hard_neg_weight: float = 1.0  # scalar multiplier on the negative loss term (pos/neg balance)
+    # V3.10 label smoothing for masked_focal_loss: y_s = y*(1-eps) + 0.5*eps.
+    # 0.0 = off (default; the V3.10 first run isolates the bottleneck effect).
+    label_smoothing: float = 0.0
     mention_loss_weight: float = 0.2
     pos_weight: tuple[float, float, float, float] | None = None  # per-class positive-term weight (focal loss); keep >= 1.0
     class_weight: tuple[float, float, float, float] | None = None  # per-class weight on BOTH loss terms (class rebalancing)

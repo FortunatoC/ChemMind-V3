@@ -306,6 +306,7 @@ class Trainer:
                     gamma_pos=self.train_cfg.focal_gamma_pos,
                     gamma_neg=self.train_cfg.focal_gamma_neg,
                     hard_neg_weight=self.train_cfg.hard_neg_weight,
+                    label_smoothing=self.train_cfg.label_smoothing,
                     example_weights=batch["weights"],
                     class_mask=batch["class_mask"],
                     class_weight=self._class_weight,

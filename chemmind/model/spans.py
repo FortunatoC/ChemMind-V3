@@ -16,6 +16,33 @@ import torch
 from torch import nn
 
 
+class SpanBottleneck(nn.Module):
+    """V3.10 residual bottleneck replacing the dense ``d_span->d_span`` 3x3 Conv2d.
+
+    The V3.8 ``spans.interaction`` is ``Conv2d(528, 528, k=3)`` = 2.50M params
+    (~56% of the 4.48M backbone) and the dominant MAC cost. This block cuts it
+    to ``Conv2d(d,b,1) -> GELU -> Conv2d(b,b,3) -> GELU -> Conv2d(b,d,1)`` plus a
+    residual ``x + out`` (bottleneck width ``b``, e.g. 192 => ~0.54M params).
+    Only Conv2d/GELU/add — ONNX-export safe and traceable, so the export view
+    (``chemmind/export/onnx_view.py``) reuses this exact module and the release
+    state_dict loads with identical parameter names under ``strict=True``.
+    """
+
+    def __init__(self, d_span: int, bottleneck: int):
+        super().__init__()
+        b = bottleneck
+        self.reduce = nn.Conv2d(d_span, b, kernel_size=1)
+        self.mid = nn.Conv2d(b, b, kernel_size=3, padding=1)
+        self.expand = nn.Conv2d(b, d_span, kernel_size=1)
+        self.gelu = nn.GELU()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = self.gelu(self.reduce(x))
+        h = self.gelu(self.mid(h))
+        h = self.expand(h)
+        return x + h
+
+
 class BoundedSpanBuilder(nn.Module):
     def __init__(
         self,
@@ -24,6 +51,7 @@ class BoundedSpanBuilder(nn.Module):
         len_emb_dim: int = 16,
         num_dataset_biases: int = 8,
         dropout: float = 0.15,
+        span_bottleneck: int | None = None,
     ):
         super().__init__()
         self.l_max = l_max
@@ -31,7 +59,13 @@ class BoundedSpanBuilder(nn.Module):
         self.len_emb_dim = len_emb_dim
         self.d_span = 2 * d_h + len_emb_dim
         self.len_emb = nn.Embedding(l_max + 1, len_emb_dim, padding_idx=0)
-        self.interaction = nn.Conv2d(self.d_span, self.d_span, kernel_size=3, padding=1)
+        # V3.10: ``span_bottleneck=None`` keeps the dense 3x3 Conv2d (byte-identical
+        # to V3.0-V3.8 => strict state_dict load of old checkpoints). A width (e.g.
+        # 192) swaps in the residual :class:`SpanBottleneck` (fewer params/MACs).
+        if span_bottleneck is None:
+            self.interaction = nn.Conv2d(self.d_span, self.d_span, kernel_size=3, padding=1)
+        else:
+            self.interaction = SpanBottleneck(self.d_span, span_bottleneck)
         self.gelu = nn.GELU()
         self.dropout = nn.Dropout(dropout)
         # Row ``num_dataset_biases`` is the zero "none" row (padding_idx).

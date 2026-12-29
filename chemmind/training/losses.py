@@ -25,6 +25,7 @@ def masked_focal_loss(
     gamma_pos: float | None = None,
     gamma_neg: float | None = None,
     hard_neg_weight: float = 1.0,
+    label_smoothing: float = 0.0,
 ) -> torch.Tensor:
     """logits/targets: (B, K, C); span_mask: (B, K) bool; example_weights: (B,).
 
@@ -45,6 +46,9 @@ def masked_focal_loss(
     under-predicted classes (e.g. ``gamma_pos=0.5, gamma_neg=2.0``).
     ``hard_neg_weight``: scalar multiplier on the NEGATIVE term only (pos/neg
     balance knob; 1.0 = unchanged); mirrors ``pos_weight`` on the positive side.
+    ``label_smoothing``: V3.10 eps for ``y_s = y*(1-eps) + 0.5*eps`` (0.0 = off;
+    default). ``class_mask``/``span_class_ignore`` still zero the masked/ignored
+    entries afterwards, so smoothing never adds gradient to them.
     """
     g_pos = gamma if gamma_pos is None else gamma_pos
     g_neg = gamma if gamma_neg is None else gamma_neg
@@ -55,6 +59,10 @@ def masked_focal_loss(
     neg = -(1.0 - alpha) * p ** g_neg * log_1mp * hard_neg_weight
     if pos_weight is not None:
         pos = pos * pos_weight.view(1, 1, -1)
+    if label_smoothing > 0.0:
+        # y_s = y*(1-eps) + 0.5*eps (non-inplace). class_mask / span_class_ignore
+        # are applied to per_elem below, so masked/ignored entries stay zero.
+        targets = targets * (1.0 - label_smoothing) + 0.5 * label_smoothing
     per_elem = targets * pos + (1.0 - targets) * neg  # (B, K, C)
     if class_weight is not None:
         per_elem = per_elem * class_weight.view(1, 1, -1)  # both terms
