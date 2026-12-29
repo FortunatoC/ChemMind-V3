@@ -37,7 +37,7 @@ from chemmind.model.char_cnn import ByteCharCNN
 from chemmind.model.context import DilatedContextCNN
 from chemmind.model.heads import MentionnessHead, PolyabsAdapter, SpanClassifier
 from chemmind.model.network import ChemMindNet
-from chemmind.model.spans import build_span_interaction
+from chemmind.model.spans import build_span_interaction, interior_span_mean
 from chemmind.model.subword import SubwordHashEncoder
 
 
@@ -67,13 +67,19 @@ class ExportBoundedSpanBuilder(nn.Module):
         num_dataset_biases: int = 8,
         span_bottleneck: int | None = None,
         span_interaction: str = "dense",
+        span_interior_dim: int = 0,
     ):
         super().__init__()
         self.l_max = l_max
         self.d_h = d_h
         self.len_emb_dim = len_emb_dim
-        self.d_span = 2 * d_h + len_emb_dim
+        self.d_span_base = 2 * d_h + len_emb_dim
+        self.d_span = self.d_span_base + span_interior_dim
+        self.span_interior_dim = span_interior_dim
         self.len_emb = nn.Embedding(l_max + 1, len_emb_dim, padding_idx=0)
+        # Same projection as the training builder (identical param name => strict load).
+        if span_interior_dim > 0:
+            self.interior_proj = nn.Linear(d_h, span_interior_dim)
         # Same interaction module as the training builder (shared build_span_interaction
         # => identical parameter names, so a bottleneck/dwsep release loads strict=True).
         self.interaction = build_span_interaction(
@@ -114,7 +120,16 @@ class ExportBoundedSpanBuilder(nn.Module):
             )
             feats.append(torch.cat([starts, ends, emb], dim=-1))  # (B, T, D_span)
             fills.append(fill)
-        grid = torch.stack(feats, dim=2)  # (B, T, L, D_span)
+        grid = torch.stack(feats, dim=2)  # (B, T, L, D_span_base)
+        # V3.10 Phase 2 — interior span mean-pooling (opt-in). Same prefix-sum +
+        # projection as the training builder; cells outside the fill region (t + L > T)
+        # are zeroed so the 3x3 interaction never mixes padding into valid spans.
+        if self.span_interior_dim > 0:
+            pool = nn.functional.gelu(self.interior_proj(interior_span_mean(h, l_max)))
+            fill2d = (idx.unsqueeze(1)
+                      + torch.arange(l_max, device=h.device).unsqueeze(0)) < t  # (T, L)
+            pool = pool * fill2d.view(1, t, l_max, 1).to(pool.dtype)
+            grid = torch.cat([grid, pool], dim=-1)  # (B, T, L, D_span)
         # A span (t, L) is valid iff its last token is real: t + L - 1 < seq_len
         # (original ``within_seq``), AND-ed with the fill region above.
         lengths0 = torch.arange(l_max, device=h.device)  # (L,)
@@ -156,6 +171,7 @@ class ExportChemMindNet(nn.Module):
         self.spans = ExportBoundedSpanBuilder(
             cfg.l_max, cfg.d_h, cfg.len_emb_dim, cfg.num_dataset_biases,
             span_bottleneck=cfg.span_bottleneck, span_interaction=cfg.span_interaction,
+            span_interior_dim=cfg.span_interior_dim,
         )
         self.classifier = SpanClassifier(cfg.d_span, cfg.num_classes, cfg.span_dropout)
         self.polyabs_head = (

@@ -122,6 +122,11 @@ def main(argv: list[str] | None = None) -> int:
                             "(~284k params, no rank bottleneck on the 528 span channels). "
                             "A bare --span-bottleneck (no --span-interaction) still selects "
                             "bottleneck (back-compat with b192/b256 configs).")
+    parser.add_argument("--span-interior-dim", type=int, default=0, metavar="DIM",
+                        help="V3.10 Phase 2: interior span mean-pooling. 0 (default) keeps "
+                            "the span feature [h_start;h_end;emb_L] byte-identical (strict "
+                            "load); >0 (e.g. 64) appends GELU(Linear(d_h,DIM)(mean(h[start:"
+                            "start+L]))) via an ONNX-safe prefix-sum, so d_span grows by DIM.")
     parser.add_argument("--init-backbone", default=None, metavar="PATH",
                         help="V3.6: initialise the backbone (subword/char_cnn/context/"
                              "mhsa) from an SSL pretrain state_dict "
@@ -158,7 +163,8 @@ def main(argv: list[str] | None = None) -> int:
     dataset_ids = build_dataset_ids(rows)
 
     model_cfg = build_model_cfg(args.no_mhsa, args.dilations, args.use_polyabs_head,
-                                args.span_bottleneck, args.span_interaction)
+                                args.span_bottleneck, args.span_interaction,
+                                args.span_interior_dim)
 
     mode = resolve_mode(args.mode, args.run_root, args.resume)
     train_cfg = TrainConfig(

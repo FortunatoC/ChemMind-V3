@@ -44,6 +44,7 @@ class ChemMindNet(nn.Module):
         self.spans = BoundedSpanBuilder(
             cfg.l_max, cfg.d_h, cfg.len_emb_dim, cfg.num_dataset_biases, cfg.span_dropout,
             span_bottleneck=cfg.span_bottleneck, span_interaction=cfg.span_interaction,
+            span_interior_dim=cfg.span_interior_dim,
         )
         self.classifier = SpanClassifier(cfg.d_span, cfg.num_classes, cfg.span_dropout)
         # V3.5 — optional residual ORGANIC adapter (zero-init => identity at

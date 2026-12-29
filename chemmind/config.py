@@ -50,6 +50,12 @@ class ModelConfig:
     # non-None span_bottleneck (b192/b256 configs predating this field) still
     # resolves to bottleneck, so old configs load strictly.
     span_interaction: str = "dense"
+    # V3.10 Phase 2 — optional interior span mean-pooling. 0 (default) keeps the
+    # span feature [h_start ; h_end ; emb_L] byte-identical to V3.0-V3.10 (=> strict
+    # load of old checkpoints); >0 (e.g. 64) appends
+    # GELU(Linear(d_h, D)(mean(h[start:start+L]))) via an ONNX-safe prefix-sum, so
+    # d_span = 2*d_h + len_emb_dim + span_interior_dim.
+    span_interior_dim: int = 0
 
     @property
     def d_in(self) -> int:
@@ -57,7 +63,7 @@ class ModelConfig:
 
     @property
     def d_span(self) -> int:
-        return 2 * self.d_h + self.len_emb_dim
+        return 2 * self.d_h + self.len_emb_dim + self.span_interior_dim
 
     def to_dict(self) -> dict[str, Any]:
         d = dict(self.__dict__)
@@ -100,7 +106,8 @@ class ModelConfig:
 def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
                     use_polyabs_head: bool = False,
                     span_bottleneck: int | None = None,
-                    span_interaction: str = "dense") -> ModelConfig:
+                    span_interaction: str = "dense",
+                    span_interior_dim: int = 0) -> ModelConfig:
     """ModelConfig with optional overrides for single-variable architecture ablations.
 
     No overrides reproduces the V3.8.0 default backbone unchanged (8 ID-CNN
@@ -120,6 +127,8 @@ def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
         cfg = replace(cfg, span_bottleneck=span_bottleneck)
     if span_interaction != "dense":
         cfg = replace(cfg, span_interaction=span_interaction)
+    if span_interior_dim:
+        cfg = replace(cfg, span_interior_dim=span_interior_dim)
     return cfg
 
 

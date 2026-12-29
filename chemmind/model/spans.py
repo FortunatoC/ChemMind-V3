@@ -90,6 +90,41 @@ def build_span_interaction(d_span: int, span_interaction: str,
         f"unknown span_interaction {span_interaction!r} (want dense|bottleneck|dwsep)")
 
 
+def interior_span_mean(h: torch.Tensor, l_max: int) -> torch.Tensor:
+    """Exact interior span mean ``mean(h[start:start+L])`` for every span
+    ``(start, L)``, ``L = 1..l_max``, via an inclusive prefix-sum.
+
+    ONNX-safe by construction (``CumSum`` + ``Gather``/``index_select`` + ``Clip``
+    + ``Mul``/``Sub``/``Div`` — no Python loop over ``L``, no dynamic-dim slice of a
+    ``(B, T, L, D)`` grid), so :mod:`chemmind.export.onnx_view` reuses it verbatim
+    and the dynamo exporter traces it with dynamic ``T``.
+
+    ``h``: ``(B, T, D)``. Returns ``(B, T, L, D)`` with
+    ``out[b, t, i] = mean(h[b, t : t+i+1])`` for every fillable cell
+    (``t + i + 1 <= T``). Cells outside the fill region (``t + i + 1 > T``) hold a
+    clamped partial sum and **must be masked by the caller** (the span builders zero
+    them so the 3x3 interaction never mixes padding into a valid span).
+
+    Float note: ``c[end] - c[prev]`` matches a per-span ``h[t:t+L].mean()`` reference
+    to float32 addition order (~1e-6, inside the 1e-4 ONNX parity contract), not
+    bitwise — a prefix-sum difference is not bit-identical to a direct slice sum.
+    """
+    b, t, d = h.shape
+    c = torch.cumsum(h, dim=1)  # inclusive prefix sum: c[:, j] = sum(h[:, :j+1])
+    start = torch.arange(t, device=h.device)  # (T,) start-token index
+    length = torch.arange(l_max, device=h.device)  # (L,) i = L - 1
+    # sum(h[t : t+L]) = c[t+L-1] - c[t-1] with c[-1] := 0, L = length+1. Clamp keeps
+    # Gather in range; non-fillable cells (t+L > T) get a clamped partial sum.
+    end_pos = (start.unsqueeze(1) + length.unsqueeze(0)).clamp(max=t - 1)  # (T, L)
+    prev_pos = (start - 1).clamp(min=0)  # (T,) max(t-1, 0)
+    end_sel = c.index_select(1, end_pos.reshape(-1)).view(b, t, l_max, d)  # (B,T,L,D)
+    prev_sel = c.index_select(1, prev_pos).unsqueeze(2)  # (B, T, 1, D)
+    has_prev = (start != 0).to(h.dtype).view(1, t, 1, 1)  # (1, T, 1, 1)
+    sums = end_sel - prev_sel * has_prev  # (B, T, L, D)
+    denom = (length + 1).view(1, 1, l_max, 1).to(h.dtype)  # (1, 1, L, 1) = L
+    return sums / denom
+
+
 class BoundedSpanBuilder(nn.Module):
     def __init__(
         self,
@@ -100,13 +135,20 @@ class BoundedSpanBuilder(nn.Module):
         dropout: float = 0.15,
         span_bottleneck: int | None = None,
         span_interaction: str = "dense",
+        span_interior_dim: int = 0,
     ):
         super().__init__()
         self.l_max = l_max
         self.d_h = d_h
         self.len_emb_dim = len_emb_dim
-        self.d_span = 2 * d_h + len_emb_dim
+        self.d_span_base = 2 * d_h + len_emb_dim
+        self.d_span = self.d_span_base + span_interior_dim
+        self.span_interior_dim = span_interior_dim
         self.len_emb = nn.Embedding(l_max + 1, len_emb_dim, padding_idx=0)
+        # V3.10 Phase 2 — interior span mean-pooling projection (opt-in). Absent when
+        # span_interior_dim == 0 so pre-Phase-2 checkpoints load strictly.
+        if span_interior_dim > 0:
+            self.interior_proj = nn.Linear(d_h, span_interior_dim)
         # V3.10: ``span_interaction`` picks the block (dense|bottleneck|dwsep); a
         # non-None ``span_bottleneck`` (b192/b256 configs predating the selector)
         # still resolves to SpanBottleneck. "dense" + span_bottleneck=None is
@@ -144,10 +186,22 @@ class BoundedSpanBuilder(nn.Module):
                 continue
             starts = h[:, :n]  # h_t
             ends = h[:, length - 1:]  # h_{t+L-1}
-            grid[:, :n, i] = torch.cat(
+            grid[:, :n, i, :self.d_span_base] = torch.cat(
                 [starts, ends, len_emb[i].view(1, 1, -1).expand(b, n, -1)], dim=-1
             )
             valid[:, :n, i] = True
+
+        # V3.10 Phase 2 — interior span mean-pooling (opt-in, span_interior_dim > 0):
+        # exact mean of h[start:start+L] via prefix-sum (interior_span_mean), projected
+        # d_h -> interior_dim, appended as the span-feature tail. Cells outside the
+        # fill region (t + L > T) are zeroed so the 3x3 interaction never mixes padding
+        # into valid spans (matches the h_start/h_end zeroing above).
+        if self.span_interior_dim > 0:
+            pool = nn.functional.gelu(self.interior_proj(interior_span_mean(h, l)))
+            fill = (torch.arange(t, device=device).unsqueeze(1)
+                    + torch.arange(l, device=device).unsqueeze(0)) < t  # (T, L): t+i < T
+            pool = pool * fill.view(1, t, l, 1).to(pool.dtype)
+            grid[:, :, :, self.d_span_base:] = pool
 
         # A span (t, L) is valid iff its last token (index t+L-1) is a real
         # (non-padding) token: t + L - 1 < seq_len.
