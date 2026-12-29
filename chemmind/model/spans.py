@@ -43,6 +43,53 @@ class SpanBottleneck(nn.Module):
         return x + h
 
 
+class SpanDepthwiseSeparable(nn.Module):
+    """V3.10 depthwise-separable interaction — no rank bottleneck on the 528 channels.
+
+    :class:`SpanBottleneck` compresses ``d_span -> b -> d_span`` (a rank ``b`` wall).
+    This keeps every channel: ``Conv2d(d, d, 3, groups=d)`` (depthwise — one 3x3
+    filter per channel, ``d*9`` params) -> GELU -> ``Conv2d(d, d, 1)`` (pointwise
+    channel mixing, ``d*d`` params) + residual ``x + h``. ~284k params vs 2.51M
+    dense and ~535k bottleneck(192). Only Conv2d/GELU/add — a grouped Conv2d is a
+    standard ONNX ``Conv`` (group attr), so the export view reuses this module and
+    releases load ``strict=True`` with identical parameter names.
+    """
+
+    def __init__(self, d_span: int):
+        super().__init__()
+        self.depthwise = nn.Conv2d(d_span, d_span, kernel_size=3, padding=1, groups=d_span)
+        self.pointwise = nn.Conv2d(d_span, d_span, kernel_size=1)
+        self.gelu = nn.GELU()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = self.gelu(self.depthwise(x))
+        h = self.pointwise(h)
+        return x + h
+
+
+def build_span_interaction(d_span: int, span_interaction: str,
+                           span_bottleneck: int | None) -> nn.Module:
+    """Resolve the ``spans.interaction`` block from ``(mode, bottleneck width)``.
+
+    ``span_interaction``: ``"dense"`` (V3.0-V3.8 default, ``Conv2d(d,d,3)``),
+    ``"bottleneck"`` (:class:`SpanBottleneck`, width ``span_bottleneck``), or
+    ``"dwsep"`` (:class:`SpanDepthwiseSeparable`). Back-compat: a non-None
+    ``span_bottleneck`` (b192/b256 configs that predate ``span_interaction``)
+    still resolves to :class:`SpanBottleneck`; ``"dense"`` with
+    ``span_bottleneck=None`` is byte-identical to V3.8 => strict state_dict load.
+    """
+    if span_interaction == "dwsep":
+        return SpanDepthwiseSeparable(d_span)
+    if span_interaction == "bottleneck" or span_bottleneck is not None:
+        if span_bottleneck is None:
+            raise ValueError("span_interaction='bottleneck' requires a span_bottleneck width")
+        return SpanBottleneck(d_span, span_bottleneck)
+    if span_interaction == "dense":
+        return nn.Conv2d(d_span, d_span, kernel_size=3, padding=1)
+    raise ValueError(
+        f"unknown span_interaction {span_interaction!r} (want dense|bottleneck|dwsep)")
+
+
 class BoundedSpanBuilder(nn.Module):
     def __init__(
         self,
@@ -52,6 +99,7 @@ class BoundedSpanBuilder(nn.Module):
         num_dataset_biases: int = 8,
         dropout: float = 0.15,
         span_bottleneck: int | None = None,
+        span_interaction: str = "dense",
     ):
         super().__init__()
         self.l_max = l_max
@@ -59,13 +107,12 @@ class BoundedSpanBuilder(nn.Module):
         self.len_emb_dim = len_emb_dim
         self.d_span = 2 * d_h + len_emb_dim
         self.len_emb = nn.Embedding(l_max + 1, len_emb_dim, padding_idx=0)
-        # V3.10: ``span_bottleneck=None`` keeps the dense 3x3 Conv2d (byte-identical
-        # to V3.0-V3.8 => strict state_dict load of old checkpoints). A width (e.g.
-        # 192) swaps in the residual :class:`SpanBottleneck` (fewer params/MACs).
-        if span_bottleneck is None:
-            self.interaction = nn.Conv2d(self.d_span, self.d_span, kernel_size=3, padding=1)
-        else:
-            self.interaction = SpanBottleneck(self.d_span, span_bottleneck)
+        # V3.10: ``span_interaction`` picks the block (dense|bottleneck|dwsep); a
+        # non-None ``span_bottleneck`` (b192/b256 configs predating the selector)
+        # still resolves to SpanBottleneck. "dense" + span_bottleneck=None is
+        # byte-identical to V3.0-V3.8 => strict state_dict load of old checkpoints.
+        self.interaction = build_span_interaction(
+            self.d_span, span_interaction, span_bottleneck)
         self.gelu = nn.GELU()
         self.dropout = nn.Dropout(dropout)
         # Row ``num_dataset_biases`` is the zero "none" row (padding_idx).

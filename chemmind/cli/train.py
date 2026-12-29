@@ -113,6 +113,15 @@ def main(argv: list[str] | None = None) -> int:
                              " + residual (e.g. 192: ~1.96M fewer params, ~56%% of "
                              "the V3.8 backbone). Omit -> dense conv (V3.8 default, "
                              "strict-load compatible).")
+    parser.add_argument("--span-interaction", choices=["dense", "bottleneck", "dwsep"],
+                        default="dense",
+                        help="V3.10: spans.interaction block. dense = Conv2d(528,528,3) "
+                            "(V3.0-V3.8 default); bottleneck = residual SpanBottleneck "
+                            "(needs --span-bottleneck WIDTH); dwsep = depthwise-separable "
+                            "Conv2d(528,528,3,groups=528)->GELU->Conv2d(528,528,1) + residual "
+                            "(~284k params, no rank bottleneck on the 528 span channels). "
+                            "A bare --span-bottleneck (no --span-interaction) still selects "
+                            "bottleneck (back-compat with b192/b256 configs).")
     parser.add_argument("--init-backbone", default=None, metavar="PATH",
                         help="V3.6: initialise the backbone (subword/char_cnn/context/"
                              "mhsa) from an SSL pretrain state_dict "
@@ -149,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     dataset_ids = build_dataset_ids(rows)
 
     model_cfg = build_model_cfg(args.no_mhsa, args.dilations, args.use_polyabs_head,
-                                args.span_bottleneck)
+                                args.span_bottleneck, args.span_interaction)
 
     mode = resolve_mode(args.mode, args.run_root, args.resume)
     train_cfg = TrainConfig(

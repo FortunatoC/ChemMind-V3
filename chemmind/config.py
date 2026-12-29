@@ -44,6 +44,12 @@ class ModelConfig:
     # dense Conv2d(528,528,k=3) (byte-identical V3.0-V3.8 => strict load of old
     # checkpoints); an int (e.g. 192) swaps in SpanBottleneck (fewer params/MACs).
     span_bottleneck: int | None = None
+    # V3.10 — spans.interaction block selector: "dense" (V3.0-V3.8 default),
+    # "bottleneck" (SpanBottleneck, width=span_bottleneck), or "dwsep"
+    # (SpanDepthwiseSeparable — depthwise+pointwise, no rank bottleneck). A
+    # non-None span_bottleneck (b192/b256 configs predating this field) still
+    # resolves to bottleneck, so old configs load strictly.
+    span_interaction: str = "dense"
 
     @property
     def d_in(self) -> int:
@@ -93,7 +99,8 @@ class ModelConfig:
 
 def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
                     use_polyabs_head: bool = False,
-                    span_bottleneck: int | None = None) -> ModelConfig:
+                    span_bottleneck: int | None = None,
+                    span_interaction: str = "dense") -> ModelConfig:
     """ModelConfig with optional overrides for single-variable architecture ablations.
 
     No overrides reproduces the V3.8.0 default backbone unchanged (8 ID-CNN
@@ -111,6 +118,8 @@ def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
         cfg = replace(cfg, use_polyabs_head=True)
     if span_bottleneck is not None:
         cfg = replace(cfg, span_bottleneck=span_bottleneck)
+    if span_interaction != "dense":
+        cfg = replace(cfg, span_interaction=span_interaction)
     return cfg
 
 

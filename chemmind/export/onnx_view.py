@@ -37,7 +37,7 @@ from chemmind.model.char_cnn import ByteCharCNN
 from chemmind.model.context import DilatedContextCNN
 from chemmind.model.heads import MentionnessHead, PolyabsAdapter, SpanClassifier
 from chemmind.model.network import ChemMindNet
-from chemmind.model.spans import SpanBottleneck
+from chemmind.model.spans import build_span_interaction
 from chemmind.model.subword import SubwordHashEncoder
 
 
@@ -66,6 +66,7 @@ class ExportBoundedSpanBuilder(nn.Module):
         len_emb_dim: int = 16,
         num_dataset_biases: int = 8,
         span_bottleneck: int | None = None,
+        span_interaction: str = "dense",
     ):
         super().__init__()
         self.l_max = l_max
@@ -73,12 +74,10 @@ class ExportBoundedSpanBuilder(nn.Module):
         self.len_emb_dim = len_emb_dim
         self.d_span = 2 * d_h + len_emb_dim
         self.len_emb = nn.Embedding(l_max + 1, len_emb_dim, padding_idx=0)
-        # Same interaction module as the training builder (shared SpanBottleneck =>
-        # identical parameter names, so a bottleneck release loads strict=True).
-        if span_bottleneck is None:
-            self.interaction = nn.Conv2d(self.d_span, self.d_span, kernel_size=3, padding=1)
-        else:
-            self.interaction = SpanBottleneck(self.d_span, span_bottleneck)
+        # Same interaction module as the training builder (shared build_span_interaction
+        # => identical parameter names, so a bottleneck/dwsep release loads strict=True).
+        self.interaction = build_span_interaction(
+            self.d_span, span_interaction, span_bottleneck)
         # Row ``num_dataset_biases`` is the zero "none" row (padding_idx).
         self.dataset_bias = nn.Embedding(
             num_dataset_biases + 1, self.d_span, padding_idx=num_dataset_biases
@@ -156,7 +155,7 @@ class ExportChemMindNet(nn.Module):
         self.mention_head = MentionnessHead(cfg.d_h)
         self.spans = ExportBoundedSpanBuilder(
             cfg.l_max, cfg.d_h, cfg.len_emb_dim, cfg.num_dataset_biases,
-            span_bottleneck=cfg.span_bottleneck,
+            span_bottleneck=cfg.span_bottleneck, span_interaction=cfg.span_interaction,
         )
         self.classifier = SpanClassifier(cfg.d_span, cfg.num_classes, cfg.span_dropout)
         self.polyabs_head = (
