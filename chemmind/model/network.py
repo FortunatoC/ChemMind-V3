@@ -9,7 +9,11 @@ from torch import nn
 
 from chemmind.config import ModelConfig
 from chemmind.model.char_cnn import ByteCharCNN
-from chemmind.model.context import DilatedContextCNN, SelfAttentionBlock
+from chemmind.model.context import (
+    DilatedContextCNN,
+    PreLNAttentionBlock,
+    SelfAttentionBlock,
+)
 from chemmind.model.heads import MentionnessHead, PolyabsAdapter, SpanClassifier
 from chemmind.taxonomy import CLASS_TO_INDEX
 from chemmind.model.spans import BoundedSpanBuilder
@@ -40,6 +44,17 @@ class ChemMindNet(nn.Module):
             SelfAttentionBlock(cfg.d_h, cfg.mhsa_heads, cfg.mhsa_dropout)
             if cfg.use_mhsa else None
         )
+        # V3.10 Phase 2 — clean Pre-LN MHSA with zero-init residual gate(s), in
+        # a SEPARATE state_dict slot (mhsa_preln.*) so it never collides with the
+        # Post-LN ``mhsa`` above and pre-V3.10 checkpoints load strictly. gate=0
+        # => identity at step 0 (zero shock on an SSL-init backbone).
+        self.mhsa_preln = (
+            PreLNAttentionBlock(
+                cfg.d_h, cfg.mhsa_heads, cfg.mhsa_dropout,
+                ffn_dim=cfg.mhsa_ffn_dim, zero_init_gate=cfg.mhsa_zero_init_gate,
+            )
+            if cfg.mhsa_pre_ln else None
+        )
         self.mention_head = MentionnessHead(cfg.d_h)
         self.spans = BoundedSpanBuilder(
             cfg.l_max, cfg.d_h, cfg.len_emb_dim, cfg.num_dataset_biases, cfg.span_dropout,
@@ -67,6 +82,8 @@ class ChemMindNet(nn.Module):
         h = self.context(torch.cat([x_sub, x_char], dim=-1))  # (B, T, D_h)
         if self.mhsa is not None:
             h = self.mhsa(h)  # (B, T, D_h) — global token mixing
+        if self.mhsa_preln is not None:
+            h = self.mhsa_preln(h)  # (B, T, D_h) — gated Pre-LN global mixing
         return h
 
     def forward(

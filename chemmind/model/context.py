@@ -75,3 +75,62 @@ class SelfAttentionBlock(nn.Module):
     def forward(self, h: torch.Tensor) -> torch.Tensor:
         attn_out, _ = self.attn(h, h, h, need_weights=False)
         return self.norm(h + self.dropout(attn_out))
+
+
+class PreLNAttentionBlock(nn.Module):
+    """V3.10 — clean Pre-LN MHSA with zero-init residual gate(s).
+
+    Pre-LN (LayerNorm BEFORE attention/FFN) plus scalar residual gates::
+
+        h = h + gate_attn * dropout(attn(ln1(h), ln1(h), ln1(h)))
+        h = h + gate_ffn  * ffn(ln2(h))        # only when ``ffn_dim > 0``
+
+    With ``zero_init_gate`` (default) BOTH gates start at ``0``, so the block is
+    the IDENTITY at step 0: an SSL-pretrained backbone (which predates this
+    layer) takes zero shock, while gradients still flow through the gates
+    (dL/dgate != 0), so the layer trains up from identity. ``ffn_dim`` > 0 adds
+    a small position-wise FFN (d_model -> ffn_dim -> d_model, GELU); 0 keeps
+    attention only. ``nhead`` must divide ``d_model`` (256 / 4 = 64). Kept
+    SEPARATE from the Post-LN ``SelfAttentionBlock`` so pre-V3.10 checkpoints
+    load strictly.
+    """
+
+    def __init__(
+        self,
+        d_model: int,
+        nhead: int = 4,
+        dropout: float = 0.1,
+        ffn_dim: int = 0,
+        zero_init_gate: bool = True,
+    ):
+        super().__init__()
+        if d_model % nhead != 0:
+            raise ValueError(f"d_model={d_model} not divisible by nhead={nhead}")
+        self.ffn_dim = int(ffn_dim)
+        self.ln1 = nn.LayerNorm(d_model)
+        self.attn = nn.MultiheadAttention(
+            d_model, nhead, dropout=dropout, batch_first=True
+        )
+        self.dropout = nn.Dropout(dropout)
+        self.gate_attn = nn.Parameter(
+            torch.zeros(()) if zero_init_gate else torch.ones(())
+        )
+        if self.ffn_dim > 0:
+            self.ln2 = nn.LayerNorm(d_model)
+            self.ffn = nn.Sequential(
+                nn.Linear(d_model, self.ffn_dim),
+                nn.GELU(),
+                nn.Dropout(dropout),
+                nn.Linear(self.ffn_dim, d_model),
+            )
+            self.gate_ffn = nn.Parameter(
+                torch.zeros(()) if zero_init_gate else torch.ones(())
+            )
+
+    def forward(self, h: torch.Tensor) -> torch.Tensor:
+        a = self.ln1(h)
+        attn_out, _ = self.attn(a, a, a, need_weights=False)
+        h = h + self.gate_attn * self.dropout(attn_out)
+        if self.ffn_dim > 0:
+            h = h + self.gate_ffn * self.ffn(self.ln2(h))
+        return h

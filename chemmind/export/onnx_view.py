@@ -34,7 +34,7 @@ from torch import nn
 
 from chemmind.config import ModelConfig
 from chemmind.model.char_cnn import ByteCharCNN
-from chemmind.model.context import DilatedContextCNN
+from chemmind.model.context import DilatedContextCNN, PreLNAttentionBlock
 from chemmind.model.heads import MentionnessHead, PolyabsAdapter, SpanClassifier
 from chemmind.model.network import ChemMindNet
 from chemmind.model.spans import build_span_interaction, interior_span_mean
@@ -167,6 +167,18 @@ class ExportChemMindNet(nn.Module):
         self.char_cnn = ByteCharCNN(cfg.d_c, cfg.max_bytes, cfg.char_dropout, cfg.char_kernels)
         self.context = DilatedContextCNN(cfg.d_in, cfg.d_h, cfg.dilations, cfg.context_dropout)
         self.mhsa = None  # use_mhsa=False asserted above
+        # V3.10 Phase 2 — gated Pre-LN MHSA (opt-in, separate slot). Pre-LN
+        # attention + FFN export cleanly under dynamo (LayerNorm /
+        # MultiheadAttention(need_weights=False) / GELU); the scalar residual
+        # gate is a constant Mul at eval. None when mhsa_pre_ln=False (default),
+        # so pre-V3.10 export graphs are byte-identical.
+        self.mhsa_preln = (
+            PreLNAttentionBlock(
+                cfg.d_h, cfg.mhsa_heads, cfg.mhsa_dropout,
+                ffn_dim=cfg.mhsa_ffn_dim, zero_init_gate=cfg.mhsa_zero_init_gate,
+            )
+            if cfg.mhsa_pre_ln else None
+        )
         self.mention_head = MentionnessHead(cfg.d_h)
         self.spans = ExportBoundedSpanBuilder(
             cfg.l_max, cfg.d_h, cfg.len_emb_dim, cfg.num_dataset_biases,
@@ -190,7 +202,10 @@ class ExportChemMindNet(nn.Module):
     def encode(self, buckets: torch.Tensor, byte_ids: torch.Tensor) -> torch.Tensor:
         x_sub = self.subword(buckets)
         x_char = self.char_cnn(byte_ids)
-        return self.context(torch.cat([x_sub, x_char], dim=-1))  # (B, T, D_h)
+        h = self.context(torch.cat([x_sub, x_char], dim=-1))  # (B, T, D_h)
+        if self.mhsa_preln is not None:
+            h = self.mhsa_preln(h)  # gated Pre-LN mixing (identity at gate=0)
+        return h
 
     def forward(
         self,

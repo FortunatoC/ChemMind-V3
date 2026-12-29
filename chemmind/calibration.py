@@ -39,8 +39,16 @@ TAU_GRID = np.arange(0.05, 0.951, 0.05)
 #     more than this much F1 vs the best capped candidate).
 # If NO capped candidate satisfies all three, fall back to the best F1 under
 # the cap (the guard never does worse than plain F1 argmax).
+#
+# Val-conditioned fallback extension (V3.10): when that fallback fires, ALSO
+# score tau in (RARE_TAU_CAP, RARE_TAU_EXT] and accept a tau above the cap ONLY
+# if the GLOBAL POOLED val macro F1 strictly improves vs the capped choice
+# (_choose_val_conditioned_tau). Rescues rare classes whose best under-cap tau
+# is an extreme (e.g. tau_ORGANIC=0.35) that collapses routing precision, while
+# never accepting a change the val macro F1 rejects.
 RARE_CLASS_MIN_POSITIVES = 100
 RARE_TAU_CAP = 0.65
+RARE_TAU_EXT = 0.80
 RARE_RECALL_FLOOR = 0.25
 RARE_MIN_PRECISION = 0.10
 RARE_F1_TOLERANCE = 0.02
@@ -256,62 +264,35 @@ def _class_val_positives(batches: list[dict], c: int) -> int:
     return n
 
 
-def _apply_rare_guard(
+def _rare_feasible(
     scored: list[tuple[float, float, float, float]],
-    rare: bool,
 ) -> list[tuple[float, float, float, float]]:
-    """Filter rare-class tau candidates; entries are ``(tau, f_beta, recall,
-    precision)``.
-
-    When ``rare``, keep candidates with val recall >= RARE_RECALL_FLOOR AND
-    val precision >= RARE_MIN_PRECISION AND f_beta >= best_f_beta -
-    RARE_F1_TOLERANCE. If none qualifies, return the unfiltered list (best F1
-    under the tau cap). Non-rare classes pass through untouched. Pure function:
-    unit-testable with synthetic sweep numbers (no batches needed).
-    """
-    if not rare or not scored:
-        return scored
+    """Capped candidates meeting ALL rare-guard floors (recall, precision, F1
+    tolerance vs the best). Shared by the guard and the fallback detector so the
+    two can never drift apart."""
     best = max(s[1] for s in scored)
-    feasible = [
+    return [
         s for s in scored
         if s[2] >= RARE_RECALL_FLOOR
         and s[3] >= RARE_MIN_PRECISION
         and s[1] >= best - RARE_F1_TOLERANCE
     ]
-    return feasible if feasible else scored
 
 
-def _best_tau_for_class(
+def _score_candidates(
     batches: list[dict],
     temperature,
     c: int,
-    tau_grid: np.ndarray,
-    l_max: int,
+    candidates,
     tau_base: np.ndarray,
-    f_beta: float = 1.0,
-    balance_datasets: bool = False,
-) -> float:
-    """tau_c maximizing class-c span F-beta on val (F1 when ``f_beta=1``;
-    T_c fixed, per-class occupancy => no cross-class interference), with the
-    rare-class guard documented at
-    RARE_CLASS_MIN_POSITIVES. Ties resolve to the lower tau: the grid is
-    ascending and ``max`` keeps the first maximum (same rule as the legacy
-    inline loop).
-
-    With ``balance_datasets=True`` the objective is the unweighted mean of the
-    per-dataset F-beta over the val datasets that supervise class ``c`` (e.g.
-    ORGANIC = mean of polymerabstracts and biomaterials val), so large datasets
-    cannot dominate the threshold choice.
-    """
+    l_max: int,
+    f_beta: float,
+    balance_datasets: bool,
+) -> list[tuple[float, float, float, float]]:
+    """Score each tau candidate for class ``c`` -> ``(tau, f_beta, recall,
+    precision)``; with ``balance_datasets`` the score is the unweighted mean of
+    the per-dataset F-beta over the supervising datasets."""
     cls = CLASSES[c]
-    rare = _class_val_positives(batches, c) < RARE_CLASS_MIN_POSITIVES
-    # +1e-9: the cap IS a grid point, but np.arange(0.05, 0.951, 0.05) stores
-    # it as 0.6500000000000001 (float accumulation) — a bare <= would drop the
-    # cap point itself and the guard would never see tau=0.65.
-    candidates = [t for t in tau_grid
-                  if not rare or float(t) <= RARE_TAU_CAP + 1e-9]
-    if not candidates:  # custom grid entirely above the cap: fall back to it
-        candidates = list(tau_grid)
     supervised_datasets = _supervised_datasets(batches, c) if balance_datasets else []
     scored: list[tuple[float, float, float, float]] = []
     for candidate in candidates:
@@ -347,8 +328,122 @@ def _best_tau_for_class(
             recall = pc["recall"]
             precision = pc["precision"]
         scored.append((float(candidate), score, recall, precision))
-    scored = _apply_rare_guard(scored, rare)
-    return max(scored, key=lambda s: s[1])[0]
+    return scored
+
+
+def _apply_rare_guard(
+    scored: list[tuple[float, float, float, float]],
+    rare: bool,
+) -> list[tuple[float, float, float, float]]:
+    """Filter rare-class tau candidates; entries are ``(tau, f_beta, recall,
+    precision)``.
+
+    When ``rare``, keep candidates with val recall >= RARE_RECALL_FLOOR AND
+    val precision >= RARE_MIN_PRECISION AND f_beta >= best_f_beta -
+    RARE_F1_TOLERANCE. If none qualifies, return the unfiltered list (best F1
+    under the tau cap). Non-rare classes pass through untouched. Pure function:
+    unit-testable with synthetic sweep numbers (no batches needed).
+    """
+    if not rare or not scored:
+        return scored
+    feasible = _rare_feasible(scored)
+    return feasible if feasible else scored
+
+
+def _best_tau_for_class(
+    batches: list[dict],
+    temperature,
+    c: int,
+    tau_grid: np.ndarray,
+    l_max: int,
+    tau_base: np.ndarray,
+    f_beta: float = 1.0,
+    balance_datasets: bool = False,
+    return_detail: bool = False,
+):
+    """tau_c maximizing class-c span F-beta on val (F1 when ``f_beta=1``;
+    T_c fixed, per-class occupancy => no cross-class interference), with the
+    rare-class guard documented at RARE_CLASS_MIN_POSITIVES. Ties resolve to
+    the lower tau: the grid is ascending and ``max`` keeps the first maximum.
+
+    With ``balance_datasets=True`` the objective is the unweighted mean of the
+    per-dataset F-beta over the val datasets that supervise class ``c`` (e.g.
+    ORGANIC = mean of polymerabstracts and biomaterials val), so large datasets
+    cannot dominate the threshold choice.
+
+    ``return_detail=True`` returns ``{"tau", "rare", "fell_back", "ext"}``:
+    ``fell_back`` is True when a rare class's guard found no feasible capped
+    candidate, and ``ext`` scores tau in ``(RARE_TAU_CAP, RARE_TAU_EXT]`` — the
+    val-conditioned fallback search space (empty unless ``fell_back``).
+    """
+    rare = _class_val_positives(batches, c) < RARE_CLASS_MIN_POSITIVES
+    # +1e-9: the cap IS a grid point, but np.arange(0.05, 0.951, 0.05) stores
+    # it as 0.6500000000000001 (float accumulation) — a bare <= would drop the
+    # cap point itself and the guard would never see tau=0.65.
+    candidates = [t for t in tau_grid
+                  if not rare or float(t) <= RARE_TAU_CAP + 1e-9]
+    if not candidates:  # custom grid entirely above the cap: fall back to it
+        candidates = list(tau_grid)
+    scored = _score_candidates(
+        batches, temperature, c, candidates, tau_base, l_max, f_beta,
+        balance_datasets,
+    )
+    guarded = _apply_rare_guard(scored, rare)
+    best_tau = max(guarded, key=lambda s: s[1])[0]
+    if not return_detail:
+        return best_tau
+    fell_back = bool(rare and scored and not _rare_feasible(scored))
+    ext: list[tuple[float, float, float, float]] = []
+    if fell_back:
+        ext_candidates = [t for t in tau_grid
+                          if RARE_TAU_CAP + 1e-9 < float(t) <= RARE_TAU_EXT + 1e-9]
+        if ext_candidates:
+            ext = _score_candidates(
+                batches, temperature, c, ext_candidates, tau_base, l_max,
+                f_beta, balance_datasets,
+            )
+    return {"tau": float(best_tau), "rare": bool(rare),
+            "fell_back": fell_back, "ext": ext}
+
+
+def _choose_val_conditioned_tau(
+    tau: np.ndarray,
+    tau_polyabs: np.ndarray | None,
+    gen_detail: list[dict],
+    poly_detail: list[dict] | None,
+    capped_result: dict,
+    final_result_fn,
+) -> tuple[np.ndarray, np.ndarray | None, bool, dict, dict]:
+    """Val-conditioned rare-class tau fallback (V3.10).
+
+    For every rare class whose guard FELL BACK (no capped candidate met the
+    floors), the search extends to ``(RARE_TAU_CAP, RARE_TAU_EXT]`` and the
+    best-F-beta tau there is proposed. The proposal is accepted ONLY if the
+    global POOLED val macro F1 strictly improves vs the capped choice; otherwise
+    the capped selection is kept (the guard never does worse than plain F1
+    argmax). ``final_result_fn(tau_g, tau_p)`` returns the span_f1 result dict
+    (with ``macro_f1``) for a candidate selection. Returns
+    ``(tau, tau_polyabs, applied, ext_map, final_result)``.
+    """
+    opts: list[tuple[bool, int, float]] = []
+    for details, use_poly in ((gen_detail, False), (poly_detail, True)):
+        if not details:
+            continue
+        for c, d in enumerate(details):
+            if d.get("fell_back") and d.get("ext"):
+                opts.append((use_poly, c, max(d["ext"], key=lambda s: s[1])[0]))
+    if not opts:
+        return tau, tau_polyabs, False, {}, capped_result
+    tau_e = tau.copy()
+    tau_pe = tau_polyabs.copy() if tau_polyabs is not None else None
+    ext_map: dict[str, float] = {}
+    for use_poly, c, t_ext in opts:
+        (tau_pe if use_poly else tau_e)[c] = float(t_ext)
+        ext_map[f"{'polyabs' if use_poly else 'gen'}.{CLASSES[c]}"] = float(t_ext)
+    ext_result = final_result_fn(tau_e, tau_pe)
+    if ext_result["macro_f1"] > capped_result["macro_f1"]:  # strictly better
+        return tau_e, tau_pe, True, ext_map, ext_result
+    return tau, tau_polyabs, False, {}, capped_result
 
 
 def calibrate(
@@ -412,29 +507,42 @@ def calibrate(
     else:
         gen_batches, poly_batches = batches, None
 
-    def _fit_tau(bs: list[dict]) -> np.ndarray:
+    def _fit_tau(bs: list[dict]) -> tuple[np.ndarray, list[dict]]:
         t = np.full(num_classes, 0.5, dtype=np.float32)
+        details: list[dict] = []
         for c in range(num_classes):
-            t[c] = _best_tau_for_class(
+            d = _best_tau_for_class(
                 bs, T_vec, c, tau_grid, l_max, t, f_beta,
-                balance_datasets=balance_datasets,
+                balance_datasets=balance_datasets, return_detail=True,
             )
-        return t
+            t[c] = d["tau"]
+            details.append(d)
+        return t, details
 
     # Stage 2: per-class tau_c maximizing per-class F1 (T_c fixed; per-class
     # occupancy => class c's F1 depends only on tau_c). Rare classes go through
     # the guard in _best_tau_for_class (tau cap + val-recall floor).
-    tau = _fit_tau(gen_batches)
-    tau_polyabs = _fit_tau(poly_batches) if poly_batches else None
+    tau, gen_detail = _fit_tau(gen_batches)
+    tau_polyabs, poly_detail = _fit_tau(poly_batches) if poly_batches else (None, None)
 
     # Schema-aware final metrics: general rows decoded at tau, polyabs rows at
     # tau_polyabs (deployment-accurate summary).
-    if poly_batches:
-        pred_g, gold_g, cm_g, _ = _decode_all(gen_batches, T_vec, tau, l_max)
-        pred_p, gold_p, cm_p, _ = _decode_all(poly_batches, T_vec, tau_polyabs, l_max)
-        final_result = span_f1(pred_g + pred_p, gold_g + gold_p, cm_g + cm_p)
-    else:
-        final_result = _result_at(batches, T_vec, tau, l_max)
+    def _final_result(tau_g: np.ndarray, tau_p: np.ndarray | None) -> dict:
+        if tau_p is not None:
+            pred_g, gold_g, cm_g, _ = _decode_all(gen_batches, T_vec, tau_g, l_max)
+            pred_p, gold_p, cm_p, _ = _decode_all(poly_batches, T_vec, tau_p, l_max)
+            return span_f1(pred_g + pred_p, gold_g + gold_p, cm_g + cm_p)
+        return _result_at(batches, T_vec, tau_g, l_max)
+
+    capped_result = _final_result(tau, tau_polyabs)
+    # Val-conditioned rare-class fallback: accept a tau above RARE_TAU_CAP only
+    # if the GLOBAL POOLED val macro F1 strictly improves (else keep capped).
+    tau_use, tau_poly_use, ext_applied, ext_map, final_result = (
+        _choose_val_conditioned_tau(
+            tau, tau_polyabs, gen_detail, poly_detail,
+            capped_result, _final_result,
+        )
+    )
     per_class = final_result["per_class"]
     # Per-class F-beta at the selected tau (beta=1 reproduces f1 exactly); this
     # is the same objective the tau grid optimised when f_beta != 1.
@@ -458,7 +566,7 @@ def calibrate(
 
     result = {
         "temperature": [float(x) for x in T_vec],
-        "thresholds": {cls: float(tau[i]) for i, cls in enumerate(CLASSES)},
+        "thresholds": {cls: float(tau_use[i]) for i, cls in enumerate(CLASSES)},
         "metrics": {
             "macro_f1": final_result["macro_f1"],
             "macro_fbeta": macro_fbeta,
@@ -468,13 +576,15 @@ def calibrate(
             "per_class": per_class,
             "calibrated": True,
             "balance_datasets": bool(balance_datasets),
+            "rare_ext_applied": ext_applied,
+            "rare_ext": ext_map,
         },
     }
-    if tau_polyabs is not None:
+    if tau_poly_use is not None:
         # Schema-specific thresholds for polyabs rows (polymerabstracts +
         # polydb-organic); decoding picks these over ``thresholds`` for polyabs.
         result["thresholds_polyabs"] = {
-            cls: float(tau_polyabs[i]) for i, cls in enumerate(CLASSES)
+            cls: float(tau_poly_use[i]) for i, cls in enumerate(CLASSES)
         }
     return result
 

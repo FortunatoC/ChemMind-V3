@@ -127,6 +127,15 @@ def main(argv: list[str] | None = None) -> int:
                             "the span feature [h_start;h_end;emb_L] byte-identical (strict "
                             "load); >0 (e.g. 64) appends GELU(Linear(d_h,DIM)(mean(h[start:"
                             "start+L]))) via an ONNX-safe prefix-sum, so d_span grows by DIM.")
+    parser.add_argument("--use-preln-mhsa", action="store_true",
+                        help="V3.10 Phase 2: add the clean Pre-LN MHSA layer with "
+                             "zero-init residual gates (separate mhsa_preln slot). "
+                             "Identity at step 0 => zero shock on an SSL-init "
+                             "backbone; the layer trains up from identity.")
+    parser.add_argument("--mhsa-ffn-dim", type=int, default=1024, metavar="DIM",
+                        help="V3.10 Phase 2: Pre-LN MHSA FFN width (d_h -> DIM -> "
+                             "d_h, GELU). 1024 (4*d_h) is the ~16.21M / "
+                             "-1.07M-vs-V3.8.0 candidate; 0 = attention only.")
     parser.add_argument("--init-backbone", default=None, metavar="PATH",
                         help="V3.6: initialise the backbone (subword/char_cnn/context/"
                              "mhsa) from an SSL pretrain state_dict "
@@ -164,7 +173,9 @@ def main(argv: list[str] | None = None) -> int:
 
     model_cfg = build_model_cfg(args.no_mhsa, args.dilations, args.use_polyabs_head,
                                 args.span_bottleneck, args.span_interaction,
-                                args.span_interior_dim)
+                                args.span_interior_dim,
+                                mhsa_pre_ln=args.use_preln_mhsa,
+                                mhsa_ffn_dim=args.mhsa_ffn_dim)
 
     mode = resolve_mode(args.mode, args.run_root, args.resume)
     train_cfg = TrainConfig(

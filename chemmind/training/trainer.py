@@ -58,7 +58,9 @@ def _pick_best_weights(raw_metrics: dict, ema_metrics: dict | None):
 # V3.8 differential-LR parameter-group split: SSL-pretrained backbone vs
 # randomly-initialised task heads. Prefixes match scripts/pretrain_ssl.py's
 # _BACKBONE_PREFIXES so everything --init-backbone loads lands in group 0.
-BACKBONE_PREFIXES = ("subword.", "char_cnn.", "context.", "mhsa.")
+# V3.10: mhsa_preln. (the zero-init gated Pre-LN layer) joins the conservative
+# backbone group too — it is backbone architecture, not a fresh task head.
+BACKBONE_PREFIXES = ("subword.", "char_cnn.", "context.", "mhsa.", "mhsa_preln.")
 
 _CONTEXT_BLOCK_RE = re.compile(r"^context\.blocks\.(\d+)\.")
 

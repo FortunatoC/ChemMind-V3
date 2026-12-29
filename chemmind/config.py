@@ -34,6 +34,17 @@ class ModelConfig:
     use_mhsa: bool = False
     mhsa_heads: int = 4
     mhsa_dropout: float = 0.1
+    # V3.10 Phase 2 — clean Pre-LN MHSA alternative to the Post-LN layer above:
+    # Pre-LN attention + small FFN with scalar RESIDUAL GATES init to 0
+    # (h = h + gate_attn*attn(ln1(h)); h = h + gate_ffn*ffn(ln2(h))). gate=0 makes
+    # the block the IDENTITY at step 0, so an SSL-init backbone (which predates
+    # this layer) takes zero shock; gradients still flow through the gates so it
+    # trains from identity. SEPARATE state_dict slot (mhsa_preln.*) => pre-V3.10
+    # checkpoints load strictly. mhsa_ffn_dim: 0 = attention only; >0 = FFN width
+    # (4*d_h = 1024 is the ~16.21M / -1.07M-vs-V3.8.0 candidate).
+    mhsa_pre_ln: bool = False
+    mhsa_zero_init_gate: bool = True
+    mhsa_ffn_dim: int = 1024
     # V3.5 — optional residual PolyabsAdapter head (ORGANIC decoupling for
     # polymerabstracts + polydb-organic). Default False => pre-V3.5 checkpoints
     # load strictly (no adapter params); True => a zero-init bottleneck adapter
@@ -107,7 +118,9 @@ def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
                     use_polyabs_head: bool = False,
                     span_bottleneck: int | None = None,
                     span_interaction: str = "dense",
-                    span_interior_dim: int = 0) -> ModelConfig:
+                    span_interior_dim: int = 0,
+                    mhsa_pre_ln: bool = False,
+                    mhsa_ffn_dim: int = 1024) -> ModelConfig:
     """ModelConfig with optional overrides for single-variable architecture ablations.
 
     No overrides reproduces the V3.8.0 default backbone unchanged (8 ID-CNN
@@ -129,6 +142,8 @@ def build_model_cfg(no_mhsa: bool = False, dilations: str | None = None,
         cfg = replace(cfg, span_interaction=span_interaction)
     if span_interior_dim:
         cfg = replace(cfg, span_interior_dim=span_interior_dim)
+    if mhsa_pre_ln:
+        cfg = replace(cfg, mhsa_pre_ln=True, mhsa_ffn_dim=mhsa_ffn_dim)
     return cfg
 
 
