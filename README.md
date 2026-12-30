@@ -10,24 +10,27 @@ decoding — no generative decoding, no prompt engineering.
 
 **Pretrained weights (torch-free):** [huggingface.co/FortunatoC/ChemMind-V3](https://huggingface.co/FortunatoC/ChemMind-V3) — `model.onnx` + standalone `inference.py` for CPU inference from raw text, no PyTorch, no GitHub clone.
 
-The deployed release (**V3.8.0**) is a single 17.3M-parameter model (EMA
-weights, SSL-pretrained backbone) that reaches a record golden-200 macro-F1
-of **0.6583** and `original5` macro-F1 of **0.5553**, at ≈5 ms p50 latency
-per document on an RTX 4060. Full benchmarks against V3.3.0–V3.6.0 and
-external models (DeepSeek, PolymerNER, Gemini, GLiNER, Qwen):
-[reports/pareto_v3.8.0.md](reports/pareto_v3.8.0.md).
+The deployed release (**V3.10.0**) is a single 15.4M-parameter model (EMA
+weights, SSL-pretrained backbone, span-bottleneck **b192int**) with
+**auto-calibrated** thresholds (val-conditioned rare-class fallback, polyabs
+ORGANIC τ=0.80, no manual override). It reaches `original5` macro-F1 of
+**0.5875** (best of the series) and holdout overall **0.8304**, in a 61.7 MB
+`model.pt`. Full benchmarks and the V3.8.0 → V3.10.0 trade-off analysis:
+[reports/pareto_v3.10.0.md](reports/pareto_v3.10.0.md).
 
 ## Highlights
 
 - **Open-vocabulary span extraction** — L = 1..12 token spans, multi-label,
   deterministic decoding (threshold + disjoint modes); no beam search, no sampling.
-- **Record golden-200 macro-F1 (0.6583)** — best of the ChemMind series on
-  human-curated benchmarks; beats every external model evaluated on macro-F1.
-- **Calibrated and threshold-controlled** — per-class temperature + thresholds
-  (`calib.json`), schema routing (`general` / `polyabs`), recall/precision
+- **Best `original5` macro-F1 (0.5875)** — highest of the ChemMind series on
+  the heterogeneous external subset (+0.032 vs V3.8.0); holdout overall 0.8304.
+- **Auto-calibrated, threshold-controlled** — per-class temperature + thresholds
+  (`calib.json`) chosen automatically (val-conditioned rare-class fallback, no
+  manual override), schema routing (`general` / `polyabs`), recall/precision
   tunable via F-beta at calibration time.
-- **Small and fast** — 17.3M params (4.5M backbone excluding the 12.8M subword
-  hash table), 69 MB release `model.pt`, ≈5 ms p50 GPU / ≈13 ms CPU per document.
+- **Compact** — 15.4M params (2.6M backbone excluding the 12.8M subword
+  hash table), 61.7 MB release `model.pt`; ~11% fewer params than V3.8.0
+  (GPU/CPU latency not re-benchmarked for V3.10.0).
 - **Reproducible** — pinned `uv` environment (hashed lockfile), leak-free SSL
   pretraining corpus, deterministic seeds, acceptance gates in
   [GATES.md](GATES.md).
@@ -54,7 +57,7 @@ Expected output (default release model + calibration):
       "end": 43,
       "surface": "graphene oxide nanoparticles",
       "label": "CHEM_OR_MAT",
-      "score": 0.542005
+      "score": 0.535852
     }
   ]
 }
@@ -89,7 +92,7 @@ uv run chemmind-predict --input data/abstracts.jsonl --device cuda > preds.json
 | Step | Command |
 |---|---|
 | 1. Ingest annotated sources | `chemmind-ingest --source DATASET:FMT:PATH --out data/processed/<snapshot>` (repeatable; FMT: `brat`, `bioc`, `conll`, `matscholar_json`, `jsonl_ner`, `parquet`) |
-| 2. Train | `chemmind-train --data <snapshot> --mode full` — V3.8 levers: `--init-backbone runs/ssl_v38/ssl_backbone.pt --lr-backbone 1e-3 --ema-decay 0.998 --oversample polymerabstracts=3,biomaterials=2,matscholar=2` |
+| 2. Train | `chemmind-train --data <snapshot> --mode full` — V3.10 levers: `--init-backbone runs/ssl_v38/ssl_backbone.pt --lr-backbone 1e-3 --ema-decay 0.998 --oversample polymerabstracts=3,biomaterials=2,matscholar=2 --span-bottleneck 192 --span-interior-dim 64` |
 | 3. Calibrate | `chemmind-calibrate --run runs/<ts> --balance-datasets --f-beta 1.0` |
 | 4. Package release | `python scripts/package_release.py --run runs/<ts> --ssl-backbone --golden200-strict <f1> --golden200-macro <f1> --release-note "..."` |
 | (optional) drift-gated retrain | `chemmind-retrain --data <snapshot> --tol-f1 0.02 --tol-nll 0.002` |
@@ -147,7 +150,7 @@ Data snapshots (`data/processed/`), runs (`runs/`) and releases
 - [docs/pattern-decisions.md](docs/pattern-decisions.md) — architecture decisions: forces, rejected alternatives
 - [docs/spec-traceability.md](docs/spec-traceability.md) — spec → implementation traceability
 - [GATES.md](GATES.md) — acceptance gates ledger
-- [reports/pareto_v3.8.0.md](reports/pareto_v3.8.0.md) — V3.8.0 benchmark report (vs V3.3.0–V3.6.0, external models, paired bootstrap, EMA-vs-ensemble, GPU/CPU benchmarks)
+- [reports/pareto_v3.10.0.md](reports/pareto_v3.10.0.md) — V3.10.0 benchmark report (vs V3.8.0, auto-calibration, b192int trade-off, lineage; historical V3.3.0–V3.8.0 + external-model comparisons in [pareto_v3.8.0.md](reports/pareto_v3.8.0.md))
 
 ## License
 

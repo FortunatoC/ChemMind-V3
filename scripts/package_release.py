@@ -105,16 +105,23 @@ def main(argv: list[str] | None = None) -> int:
     extra = {}
     holdout_path = run_dir / "holdout_eval.json"
     if holdout_path.exists():
-        o5 = (read_json(holdout_path).get("check1", {})
-              .get("original5", {}).get("macro_f1"))
+        check1 = read_json(holdout_path).get("check1", {})
+        o5 = check1.get("original5", {}).get("macro_f1")
         if o5 is not None:
             extra["original5"] = {"macro_f1": round(o5, 4)}
+        overall = check1.get("overall", {}).get("macro_f1")
+        if overall is not None:
+            extra["overall"] = {"macro_f1": round(overall, 4)}
     train_cfg = meta.get("train_cfg", {})
     if train_cfg.get("ema_decay"):
         extra["ema_decay"] = train_cfg["ema_decay"]
     model_cfg = meta.get("model_cfg", {})
     if model_cfg.get("l_max") is not None:
         extra["l_max"] = model_cfg["l_max"]
+    if model_cfg.get("span_bottleneck") is not None:
+        extra["span_bottleneck"] = model_cfg["span_bottleneck"]
+    if model_cfg.get("span_interior_dim") is not None:
+        extra["span_interior_dim"] = model_cfg["span_interior_dim"]
     if args.ssl_backbone:
         extra["ssl_backbone"] = True
     for _key, _val in (("golden200_strict", args.golden200_strict),

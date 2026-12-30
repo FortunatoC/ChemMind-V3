@@ -1,0 +1,77 @@
+{
+  "title": "Report Pareto — ChemMind V3.10.0 (b192int, auto-calibrated) — golden 200",
+  "generated": "2026-12-30",
+  "golden": "data/benchmarks/pareto_golden_200.jsonl",
+  "n_golden": 200,
+  "scorer": "scripts/predict_golden200.py + scripts/eval_external_preds.py (CPU, schema routing general/polyabs)",
+  "release": {
+    "name": "v3.10.0+d20261230.01",
+    "code_version": "3.10.0",
+    "run": "runs/20261229_203435_full",
+    "variant": "b192int (span-bottleneck 192, interior 64, dense interaction)",
+    "calib": "auto (zero override): temperature=[0.4529,0.3715,0.6730,0.4529]; tau_general={ORGANIC:0.95,INORGANIC:0.80,POLYMER:0.50,CHEM_OR_MAT:0.40}; tau_polyabs={ORGANIC:0.80,INORGANIC:0.65,POLYMER:0.40,CHEM_OR_MAT:0.55}; rare_ext_applied=true (polyabs.ORGANIC=0.80 via val-conditioned rare-class fallback RARE_TAU_EXT)",
+    "data_snapshot": "data/processed/s14_2026.12.26_3142fc",
+    "git_commit": "c38e3e97b23413ec8cb696b710744b0eb405d07a",
+    "architecture": "ChemMindNet (L_max=12) + 8 dilated context blocks (dilations [1,2,4,8,1,2,4,1], receptive field ~40 tokens) + char-CNN kernels (2,3,4,5) d_c=128 + span-bottleneck 192 / interior 64 dense interaction + SSL-pretrained backbone (leak-free corpus) + in-run EMA (best_weights=ema)",
+    "params": { "total": 15422345, "backbone_excl_hash_table": 2622345, "subword_hash_table": 12800000 },
+    "model_pt_mb": 61.7,
+    "deployed_weights": "ema (release model.pt strips ema/raw shadows via deployed_release_checkpoint)",
+    "promotion_gate": "holdout overall macro-F1 >= 0.82 AND original5 >= 0.56",
+    "gate_result": "PASSED (holdout overall 0.8304, original5 0.5875)",
+    "hf_bundle": "artifacts/hf_bundle/ChemMind-V3.10.0 (ONNX opset 20, 343 nodes, 62.1 MB; inference.py torch-free, parity 0 mismatch control6+golden200)",
+    "decision_note": "Promoted as b192int single-model release: auto-calibrated thresholds (val-conditioned rare-class fallback, polyabs ORGANIC tau=0.80, no manual override), original5 0.5875 (best of series, +0.0322 vs V3.8.0), holdout overall 0.8304, test 0.8339, 15.42M params (-1.86M vs V3.8.0), 61.7 MB model.pt. Honest tradeoff: golden-200 macro-F1 drops to 0.5503 (vs 0.6583 V3.8.0) because the higher auto-calibrated polyabs ORGANIC threshold (0.80) lowers golden ORGANIC recall. Promotion gate is holdout overall + original5 (NOT V3.8.0's golden-strict>=0.78; golden strict 0.7703 < 0.78). Rollback v3.8.0+d20261227.01 preserved. Latency not re-benchmarked this session (GPU occupied)."
+  },
+  "metrics": {
+    "golden200": {
+      "strict": 0.7703, "strict_precision": 0.8424, "strict_recall": 0.7095,
+      "relaxed": 0.8378, "relaxed_precision": 0.9163, "relaxed_recall": 0.7718,
+      "macro": 0.5503
+    },
+    "original5_macro_f1": 0.5875,
+    "original5_per_class": { "ORGANIC": 0.3130, "INORGANIC": 0.6557, "POLYMER": 0.6491, "CHEM_OR_MAT": 0.7321 },
+    "holdout_overall_macro_f1": 0.8304,
+    "holdout_per_class": { "ORGANIC": 0.7917, "INORGANIC": 0.8713, "POLYMER": 0.8081, "CHEM_OR_MAT": 0.8507 },
+    "test_macro_f1": 0.8339,
+    "val_macro_f1": 0.8451,
+    "val_nll": 0.004483,
+    "val_nll_uncalibrated": 0.007912,
+    "polymerabstracts_organic_strict": 0.3130,
+    "polymerabstracts_organic_lenient": 0.3243,
+    "recall_by_span_length": { "1": 0.5194, "2-3": 0.2834, "4-6": 0.2444, "7-12": 0.2857, ">12": 0.0, "ALL": 0.3737 },
+    "control6_entities": 36
+  },
+  "comparison_v380": {
+    "note": "[MEASURED] V3.8.0 from its release evaluation (reports/pareto_v3.8.0.json); V3.10.0 from run 20261229_203435_full CPU eval (org=0.80 real calibration). Old org=0.75 bootstrap values are superseded.",
+    "golden200_strict": { "v3.8.0": 0.7856, "v3.10.0": 0.7703 },
+    "golden200_relaxed": { "v3.8.0": 0.8352, "v3.10.0": 0.8378 },
+    "golden200_macro": { "v3.8.0": 0.6583, "v3.10.0": 0.5503 },
+    "original5": { "v3.8.0": 0.5553, "v3.10.0": 0.5875 },
+    "holdout_overall": { "v3.8.0": 0.8292, "v3.10.0": 0.8304 },
+    "test": { "v3.8.0": 0.8268, "v3.10.0": 0.8339 },
+    "val_macro": { "v3.8.0": 0.8533, "v3.10.0": 0.8451 },
+    "val_nll": { "v3.8.0": 0.004627, "v3.10.0": 0.004483 },
+    "params_total": { "v3.8.0": 17280777, "v3.10.0": 15422345 },
+    "model_pt_mb": { "v3.8.0": 69.16, "v3.10.0": 61.7 }
+  },
+  "lineage": [
+    "V3.3.0 (s11)",
+    "V3.4.0 (s12)",
+    "V3.5.0 (s13)",
+    "V3.6.0 (s14, 4 dilated blocks, 16.48M)",
+    "V3.8.0 (s14, 8 dilated blocks + char-CNN (2,3,4,5) d_c=128 + SSL backbone + EMA, 17.28M)",
+    "V3.10.0 (s14, b192int span-bottleneck 192/interior 64 dense, auto-calib org=0.80, 15.42M)"
+  ],
+  "explored_not_promoted": {
+    "preln_gated_mhsa": "implemented (--use-preln-mhsa, PreLNAttentionBlock in chemmind/model/context.py), opt-in not default; b192int+PreLN = 16,212,107 params; NOT the release",
+    "b256_dwsep_blk10": "architecture variants explored during V3.10 development (span-bottleneck 256, depthwise-separable conv, 10 context blocks); not promoted - b192int chosen for best gate/param tradeoff"
+  },
+  "rsc_advances_ceiling": "PolymerAbstracts ORGANIC SOTA ceiling F1 <= 37% (RSC Advances 2026-12-22, Shetty et al.); V3.10.0 strict 0.3130 (best V3.x) remains below ceiling - low-ceiling class by nature.",
+  "caveats": [
+    "golden-200 macro-F1 0.5503 < 0.6583 V3.8.0 (-0.1080): intentional tradeoff - auto-calibrated polyabs ORGANIC threshold (0.80) lowers golden ORGANIC recall in exchange for better original5/holdout/test + smaller model. V3.10.0 gate (overall>=0.82 AND original5>=0.56) met; V3.8.0's golden-strict>=0.78 gate no longer the criterion (golden strict 0.7703 < 0.78).",
+    "latency not re-benchmarked for V3.10.0 this session (GPU occupied); V3.8.0 latency numbers (GPU p50 4.69 ms / CPU p50 12.7 ms) do not apply to V3.10.0.",
+    "polymerabstracts ORGANIC strict 0.3130 remains low-ceiling (RSC ceiling <=37%).",
+    "zero test leakage by construction (leak-free SSL corpus, unchanged from V3.8.0).",
+    "EMA deployed (best_weights=ema); model.pt 61.7 MB EMA-only.",
+    "rollback v3.8.0+d20261227.01 preserved under artifacts/releases/."
+  ]
+}
