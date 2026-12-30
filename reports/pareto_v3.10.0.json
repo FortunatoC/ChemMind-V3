@@ -19,7 +19,7 @@
     "promotion_gate": "holdout overall macro-F1 >= 0.82 AND original5 >= 0.56",
     "gate_result": "PASSED (holdout overall 0.8304, original5 0.5875)",
     "hf_bundle": "artifacts/hf_bundle/ChemMind-V3.10.0 (ONNX opset 20, 343 nodes, 62.1 MB; inference.py torch-free, parity 0 mismatch control6+golden200)",
-    "decision_note": "Promoted as b192int single-model release: auto-calibrated thresholds (val-conditioned rare-class fallback, polyabs ORGANIC tau=0.80, no manual override), original5 0.5875 (best of series, +0.0322 vs V3.8.0), holdout overall 0.8304, test 0.8339, 15.42M params (-1.86M vs V3.8.0), 61.7 MB model.pt. Honest tradeoff: golden-200 macro-F1 drops to 0.5503 (vs 0.6583 V3.8.0) because the higher auto-calibrated polyabs ORGANIC threshold (0.80) lowers golden ORGANIC recall. Promotion gate is holdout overall + original5 (NOT V3.8.0's golden-strict>=0.78; golden strict 0.7703 < 0.78). Rollback v3.8.0+d20261227.01 preserved. Latency not re-benchmarked this session (GPU occupied)."
+    "decision_note": "Promoted as b192int single-model release: auto-calibrated thresholds (val-conditioned rare-class fallback, polyabs ORGANIC tau=0.80, no manual override), original5 0.5875 (best of series, +0.0322 vs V3.8.0), holdout overall 0.8304, test 0.8339, 15.42M params (-1.86M vs V3.8.0), 61.7 MB model.pt. Honest tradeoff: golden-200 macro-F1 drops to 0.5503 (vs 0.6583 V3.8.0) because the higher auto-calibrated polyabs ORGANIC threshold (0.80) lowers golden ORGANIC recall. Promotion gate is holdout overall + original5 (NOT V3.8.0's golden-strict>=0.78; golden strict 0.7703 < 0.78). Rollback v3.8.0+d20261227.01 preserved. Latency measured this session via scripts/bench_pareto.py (same-session CPU/GPU): CPU p50 8.97 ms / 85.69 sent/s batch-64; GPU p50 5.12 ms / 686.15 sent/s (V3.8.0 same session: CPU 12.01 ms / 67.54 sent/s; GPU 4.49 ms / 695.97 sent/s)."
   },
   "metrics": {
     "golden200": {
@@ -53,6 +53,33 @@
     "params_total": { "v3.8.0": 17280777, "v3.10.0": 15422345 },
     "model_pt_mb": { "v3.8.0": 69.16, "v3.10.0": 61.7 }
   },
+  "latency_benchmark": {
+    "note": "[MEASURED] scripts/bench_pareto.py, snapshot s14, 200 original5 sentences, warmup excluded, batch-1 p50/p95 and batch-64 throughput; same session CPU and GPU RTX 4060. Quality in bench JSON uses general thresholds only (no schema routing), hence differs from routed metrics above.",
+    "cpu_json": "reports/pareto_bench_v310_cpu.json",
+    "gpu_json": "reports/pareto_bench_v310_gpu.json",
+    "v3.10.0": {
+      "cpu": { "p50_ms": 8.97, "p95_ms": 23.15, "mean_ms": 11.96, "throughput_sps": 85.69, "docs_per_sec": 10.71, "local_eur_per_100k": 0.027 },
+      "gpu": { "p50_ms": 5.12, "p95_ms": 7.53, "mean_ms": 5.51, "throughput_sps": 686.15, "docs_per_sec": 85.77, "local_eur_per_100k": 0.011 }
+    },
+    "v3.8.0": {
+      "cpu": { "p50_ms": 12.01, "p95_ms": 25.06, "mean_ms": 14.59, "throughput_sps": 67.54, "docs_per_sec": 8.44, "local_eur_per_100k": 0.035 },
+      "gpu": { "p50_ms": 4.49, "p95_ms": 5.77, "mean_ms": 4.57, "throughput_sps": 695.97, "docs_per_sec": 87.0, "local_eur_per_100k": 0.011 }
+    },
+    "v3.6.0": {
+      "cpu": { "p50_ms": 9.3, "p95_ms": 20.82, "mean_ms": 11.4, "throughput_sps": 72.35, "docs_per_sec": 9.04, "local_eur_per_100k": 0.032 },
+      "gpu": { "p50_ms": 3.7, "p95_ms": 5.01, "mean_ms": 3.83, "throughput_sps": 600.18, "docs_per_sec": 75.02, "local_eur_per_100k": 0.013 }
+    },
+    "candidate_shadow_releases": {
+      "note": "Temporary shadow release dirs (not official releases); model.pt symlinks to best_val.pt include ema/raw shadows so file size is not comparable.",
+      "preln_gated_mhsa": { "params": 16212107, "cpu_p50_ms": 9.51, "cpu_p95_ms": 22.9, "cpu_sps": 79.74, "gpu_p50_ms": 5.59, "gpu_p95_ms": 7.76, "gpu_sps": 606.58 },
+      "b192int_tau_org_075": { "params": 15422345, "cpu_p50_ms": 8.63, "cpu_p95_ms": 21.77, "cpu_sps": 84.65, "gpu_p50_ms": 4.99, "gpu_p95_ms": 6.11, "gpu_sps": 613.64 }
+    },
+    "gpu_repeat_check": {
+      "note": "3 alternating latency-only repeats on RTX 4060; confirms V3.10.0 GPU p50 ~5.0 ms vs V3.8.0 ~4.4 ms.",
+      "v3.10.0_p50_ms": [5.085, 4.968, 5.025],
+      "v3.8.0_p50_ms": [4.445, 4.401, 4.463]
+    }
+  },
   "lineage": [
     "V3.3.0 (s11)",
     "V3.4.0 (s12)",
@@ -68,7 +95,7 @@
   "rsc_advances_ceiling": "PolymerAbstracts ORGANIC SOTA ceiling F1 <= 37% (RSC Advances 2026-12-22, Shetty et al.); V3.10.0 strict 0.3130 (best V3.x) remains below ceiling - low-ceiling class by nature.",
   "caveats": [
     "golden-200 macro-F1 0.5503 < 0.6583 V3.8.0 (-0.1080): intentional tradeoff - auto-calibrated polyabs ORGANIC threshold (0.80) lowers golden ORGANIC recall in exchange for better original5/holdout/test + smaller model. V3.10.0 gate (overall>=0.82 AND original5>=0.56) met; V3.8.0's golden-strict>=0.78 gate no longer the criterion (golden strict 0.7703 < 0.78).",
-    "latency not re-benchmarked for V3.10.0 this session (GPU occupied); V3.8.0 latency numbers (GPU p50 4.69 ms / CPU p50 12.7 ms) do not apply to V3.10.0.",
+    "latency measured same-session with scripts/bench_pareto.py on free RTX 4060: CPU p50 8.97 ms / 85.7 sent/s, GPU p50 5.12 ms / 686.2 sent/s batch-64 (V3.8.0 same session CPU 12.01 ms / 67.5 sent/s, GPU 4.49 ms / 696.0 sent/s). GPU batch-1 p50 is slightly slower despite fewer params (confirmed over 3 repeats ~5.0 vs ~4.4 ms); CPU is ~25% faster. Absolute GPU numbers vary run-to-run.",
     "polymerabstracts ORGANIC strict 0.3130 remains low-ceiling (RSC ceiling <=37%).",
     "zero test leakage by construction (leak-free SSL corpus, unchanged from V3.8.0).",
     "EMA deployed (best_weights=ema); model.pt 61.7 MB EMA-only.",

@@ -29,8 +29,9 @@ ORGANIC τ=0.80, no manual override). It reaches `original5` macro-F1 of
   manual override), schema routing (`general` / `polyabs`), recall/precision
   tunable via F-beta at calibration time.
 - **Compact** — 15.4M params (2.6M backbone excluding the 12.8M subword
-  hash table), 61.7 MB release `model.pt`; ~11% fewer params than V3.8.0
-  (GPU/CPU latency not re-benchmarked for V3.10.0).
+  hash table), 61.7 MB release `model.pt`; ~11% fewer params than V3.8.0.
+  Measured CPU p50 **≈9 ms** / **86 sent/s** batch-64 and GPU p50 **≈5 ms** /
+  **686 sent/s** batch-64 (RTX 4060, same-session benchmarks).
 - **Reproducible** — pinned `uv` environment (hashed lockfile), leak-free SSL
   pretraining corpus, deterministic seeds, acceptance gates in
   [GATES.md](GATES.md).

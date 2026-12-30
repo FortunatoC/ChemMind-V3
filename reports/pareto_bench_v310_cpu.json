@@ -1,0 +1,2049 @@
+{
+  "device": "cpu",
+  "snapshot": "data/processed/s14_2026.12.26_3142fc",
+  "generated": "2026-12-30T15:45:56",
+  "releases": [
+    {
+      "release": "v3.10.0+d20261230.01",
+      "code_version": "3.10.0",
+      "git_commit": "c38e3e97b23413ec8cb696b710744b0eb405d07a",
+      "release_commit": null,
+      "quality": {
+        "n_test": 6812,
+        "overall": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.9127906976744186,
+              "recall": 0.6826086956521739,
+              "f1": 0.781094527363184,
+              "tp": 157,
+              "fp": 15,
+              "fn": 73
+            },
+            "INORGANIC": {
+              "precision": 0.9297752808988764,
+              "recall": 0.8033980582524272,
+              "f1": 0.8619791666666666,
+              "tp": 331,
+              "fp": 25,
+              "fn": 81
+            },
+            "POLYMER": {
+              "precision": 0.8922914466737064,
+              "recall": 0.7253218884120172,
+              "f1": 0.8001893939393939,
+              "tp": 845,
+              "fp": 102,
+              "fn": 320
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.7935677866387764,
+              "recall": 0.8536070876107439,
+              "f1": 0.8224932249322493,
+              "tp": 6070,
+              "fp": 1579,
+              "fn": 1041
+            }
+          },
+          "macro_f1": 0.8164390782253735
+        },
+        "original5": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.2222222222222222,
+              "recall": 0.05970149253731343,
+              "f1": 0.09411764705882353,
+              "tp": 4,
+              "fp": 14,
+              "fn": 63
+            },
+            "INORGANIC": {
+              "precision": 0.8305084745762712,
+              "recall": 0.45794392523364486,
+              "f1": 0.5903614457831325,
+              "tp": 49,
+              "fp": 10,
+              "fn": 58
+            },
+            "POLYMER": {
+              "precision": 0.7841530054644809,
+              "recall": 0.5,
+              "f1": 0.6106382978723405,
+              "tp": 287,
+              "fp": 79,
+              "fn": 287
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.7733558696988322,
+              "recall": 0.8310766182298547,
+              "f1": 0.8011779687997453,
+              "tp": 5033,
+              "fp": 1475,
+              "fn": 1023
+            }
+          },
+          "macro_f1": 0.5240738398785105
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.8567839195979899,
+                "recall": 0.8525,
+                "f1": 0.8546365914786969,
+                "tp": 341,
+                "fp": 57,
+                "fn": 59
+              }
+            },
+            "macro_f1": 0.21365914786967422
+          },
+          "biomaterials": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.9935064935064936,
+                "recall": 0.9386503067484663,
+                "f1": 0.9652996845425869,
+                "tp": 153,
+                "fp": 1,
+                "fn": 10
+              },
+              "INORGANIC": {
+                "precision": 0.9494949494949495,
+                "recall": 0.9245901639344263,
+                "f1": 0.9368770764119603,
+                "tp": 282,
+                "fp": 15,
+                "fn": 23
+              },
+              "POLYMER": {
+                "precision": 0.9604130808950087,
+                "recall": 0.9441624365482234,
+                "f1": 0.9522184300341298,
+                "tp": 558,
+                "fp": 23,
+                "fn": 33
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.908851884312007,
+                "recall": 0.9829383886255925,
+                "f1": 0.9444444444444444,
+                "tp": 1037,
+                "fp": 104,
+                "fn": 18
+              }
+            },
+            "macro_f1": 0.9497099088582803
+          },
+          "chemu": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.855072463768116,
+                "recall": 0.7283950617283951,
+                "f1": 0.7866666666666667,
+                "tp": 767,
+                "fp": 130,
+                "fn": 286
+              }
+            },
+            "macro_f1": 0.19666666666666668
+          },
+          "matscholar": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.7797202797202797,
+                "recall": 0.7205169628432956,
+                "f1": 0.7489504617968095,
+                "tp": 446,
+                "fp": 126,
+                "fn": 173
+              }
+            },
+            "macro_f1": 0.18723761544920237
+          },
+          "nlm-chem": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.9036014080693203,
+                "recall": 0.8891553423927525,
+                "f1": 0.8963201719043783,
+                "tp": 3337,
+                "fp": 356,
+                "fn": 416
+              }
+            },
+            "macro_f1": 0.22408004297609457
+          },
+          "polymerabstracts": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.2222222222222222,
+                "recall": 0.05970149253731343,
+                "f1": 0.09411764705882353,
+                "tp": 4,
+                "fp": 14,
+                "fn": 63
+              },
+              "INORGANIC": {
+                "precision": 0.8305084745762712,
+                "recall": 0.45794392523364486,
+                "f1": 0.5903614457831325,
+                "tp": 49,
+                "fp": 10,
+                "fn": 58
+              },
+              "POLYMER": {
+                "precision": 0.7841530054644809,
+                "recall": 0.5,
+                "f1": 0.6106382978723405,
+                "tp": 287,
+                "fp": 79,
+                "fn": 287
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.09929078014184398,
+                "recall": 0.6363636363636364,
+                "f1": 0.17177914110429446,
+                "tp": 84,
+                "fp": 762,
+                "fn": 48
+              }
+            },
+            "macro_f1": 0.36672413295464773
+          },
+          "sofc-exp": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.5686274509803921,
+                "recall": 0.5858585858585859,
+                "f1": 0.5771144278606966,
+                "tp": 58,
+                "fp": 44,
+                "fn": 41
+              }
+            },
+            "macro_f1": 0.14427860696517414
+          }
+        },
+        "polymerabstracts_organic_strict": {
+          "precision": 0.2222222222222222,
+          "recall": 0.05970149253731343,
+          "f1": 0.09411764705882353,
+          "tp": 4,
+          "fp": 14,
+          "fn": 63
+        },
+        "polymerabstracts_organic_lenient": {
+          "precision": 0.3333333333333333,
+          "recall": 0.05970149253731343,
+          "f1": 0.10126582278481013,
+          "tp": 4,
+          "fp": 8,
+          "fn": 63
+        }
+      },
+      "latency": {
+        "n_sentences": 200,
+        "batch1_ms": {
+          "p50": 8.972383500804426,
+          "p95": 23.15342834954206,
+          "mean": 11.96439926048735,
+          "min": 4.963515000781626,
+          "max": 83.73207199838362
+        },
+        "batch64": {
+          "batch_size": 64,
+          "n_timed_sentences": 136,
+          "seconds_total": 1.587,
+          "sentences_per_sec": 85.69,
+          "docs_per_sec": 10.71
+        }
+      },
+      "resources": {
+        "n_params": 15422345,
+        "model_pt_mb": 61.73,
+        "peak_rss_mb": 4058.8
+      },
+      "cost_eur": {
+        "assumptions": {
+          "sentences_per_abstract": 8,
+          "kwh_price_eur": 0.3,
+          "llm_api_eur_per_1m_tokens": 1.0,
+          "avg_tokens_per_sentence": 50,
+          "cpu_power_w": 35.0
+        },
+        "local_energy_eur_per_100k": 0.027,
+        "llm_api_eur_per_100k": 40.0
+      },
+      "control6": [
+        {
+          "text": "Porous collagen-hydroxyapatite composite scaffolds loaded with TiO2 nanoparticles and PLGA microspheres were crosslinked with genipin in PBS.",
+          "n_entities": 7,
+          "entities": [
+            {
+              "start": 1,
+              "end": 2,
+              "surface": "collagen-hydroxyapatite",
+              "label": "CHEM_OR_MAT",
+              "score": 0.7248
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "TiO2",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9827
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "TiO2",
+              "label": "INORGANIC",
+              "score": 0.9903
+            },
+            {
+              "start": 9,
+              "end": 10,
+              "surface": "PLGA",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9701
+            },
+            {
+              "start": 9,
+              "end": 10,
+              "surface": "PLGA",
+              "label": "POLYMER",
+              "score": 0.8507
+            },
+            {
+              "start": 14,
+              "end": 15,
+              "surface": "genipin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.998
+            },
+            {
+              "start": 14,
+              "end": 15,
+              "surface": "genipin",
+              "label": "ORGANIC",
+              "score": 0.9987
+            }
+          ]
+        },
+        {
+          "text": "Magnetite (Fe3O4) nanoparticles dispersed in poly(lactic-co-glycolic acid) and chitosan hydrogels showed high tensile strength.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Magnetite",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9998
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Magnetite",
+              "label": "INORGANIC",
+              "score": 0.9999
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "Fe3O4",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9986
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "Fe3O4",
+              "label": "INORGANIC",
+              "score": 0.999
+            },
+            {
+              "start": 13,
+              "end": 14,
+              "surface": "chitosan",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9957
+            },
+            {
+              "start": 13,
+              "end": 14,
+              "surface": "chitosan",
+              "label": "POLYMER",
+              "score": 0.9795
+            }
+          ]
+        },
+        {
+          "text": "Ti-6Al-4V alloys coated with calcium phosphate and poly(ethylene glycol) diacrylate (PEGDA) were evaluated for bone tissue engineering.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 5,
+              "surface": "Ti-6Al-4V",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9929
+            },
+            {
+              "start": 0,
+              "end": 5,
+              "surface": "Ti-6Al-4V",
+              "label": "INORGANIC",
+              "score": 0.998
+            },
+            {
+              "start": 8,
+              "end": 10,
+              "surface": "calcium phosphate",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9944
+            },
+            {
+              "start": 8,
+              "end": 10,
+              "surface": "calcium phosphate",
+              "label": "INORGANIC",
+              "score": 0.9987
+            },
+            {
+              "start": 18,
+              "end": 19,
+              "surface": "PEGDA",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9692
+            },
+            {
+              "start": 18,
+              "end": 19,
+              "surface": "PEGDA",
+              "label": "POLYMER",
+              "score": 0.9284
+            }
+          ]
+        },
+        {
+          "text": "PCL/gelatin electrospun nanofibers containing ZnO nanorods prepared in DMSO or water.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "PCL",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9999
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "PCL",
+              "label": "POLYMER",
+              "score": 0.9902
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "gelatin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9775
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "gelatin",
+              "label": "POLYMER",
+              "score": 0.702
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "ZnO",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9982
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "ZnO",
+              "label": "INORGANIC",
+              "score": 0.9992
+            }
+          ]
+        },
+        {
+          "text": "Curcumin-loaded alginate beads and graphene oxide sheets were characterized by FTIR and XRD.",
+          "n_entities": 5,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Curcumin-loaded",
+              "label": "CHEM_OR_MAT",
+              "score": 0.8716
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Curcumin-loaded",
+              "label": "ORGANIC",
+              "score": 0.9731
+            },
+            {
+              "start": 1,
+              "end": 2,
+              "surface": "alginate",
+              "label": "CHEM_OR_MAT",
+              "score": 0.755
+            },
+            {
+              "start": 4,
+              "end": 6,
+              "surface": "graphene oxide",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9994
+            },
+            {
+              "start": 4,
+              "end": 6,
+              "surface": "graphene oxide",
+              "label": "INORGANIC",
+              "score": 0.9999
+            }
+          ]
+        },
+        {
+          "text": "Doxorubicin and cisplatin encapsulated in PLA-PEG micelles for breast cancer therapy.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Doxorubicin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9978
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Doxorubicin",
+              "label": "ORGANIC",
+              "score": 0.9987
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "cisplatin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.8876
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "cisplatin",
+              "label": "INORGANIC",
+              "score": 0.8476
+            },
+            {
+              "start": 5,
+              "end": 7,
+              "surface": "PLA-PEG",
+              "label": "CHEM_OR_MAT",
+              "score": 0.8672
+            },
+            {
+              "start": 5,
+              "end": 7,
+              "surface": "PLA-PEG",
+              "label": "POLYMER",
+              "score": 0.8585
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "release": "v3.8.0+d20261227.01",
+      "code_version": "3.8.0",
+      "git_commit": "2f06ebaf4b732305ede693b13b8f4bd0f123f436",
+      "release_commit": null,
+      "quality": {
+        "n_test": 6812,
+        "overall": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.859375,
+              "recall": 0.717391304347826,
+              "f1": 0.7819905213270141,
+              "tp": 165,
+              "fp": 27,
+              "fn": 65
+            },
+            "INORGANIC": {
+              "precision": 0.9256198347107438,
+              "recall": 0.8155339805825242,
+              "f1": 0.8670967741935484,
+              "tp": 336,
+              "fp": 27,
+              "fn": 76
+            },
+            "POLYMER": {
+              "precision": 0.9098265895953758,
+              "recall": 0.6755364806866953,
+              "f1": 0.7753694581280789,
+              "tp": 787,
+              "fp": 78,
+              "fn": 378
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.8088373972787283,
+              "recall": 0.8443256925889467,
+              "f1": 0.8262006329984863,
+              "tp": 6004,
+              "fp": 1419,
+              "fn": 1107
+            }
+          },
+          "macro_f1": 0.812664346661782
+        },
+        "original5": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.24242424242424243,
+              "recall": 0.11940298507462686,
+              "f1": 0.16,
+              "tp": 8,
+              "fp": 25,
+              "fn": 59
+            },
+            "INORGANIC": {
+              "precision": 0.7868852459016393,
+              "recall": 0.4485981308411215,
+              "f1": 0.5714285714285714,
+              "tp": 48,
+              "fp": 13,
+              "fn": 59
+            },
+            "POLYMER": {
+              "precision": 0.7804878048780488,
+              "recall": 0.3902439024390244,
+              "f1": 0.5203252032520325,
+              "tp": 224,
+              "fp": 63,
+              "fn": 350
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.7895906061567757,
+              "recall": 0.821664464993395,
+              "f1": 0.8053083023142904,
+              "tp": 4976,
+              "fp": 1326,
+              "fn": 1080
+            }
+          },
+          "macro_f1": 0.5142655192487235
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.8911917098445595,
+                "recall": 0.86,
+                "f1": 0.8753180661577609,
+                "tp": 344,
+                "fp": 42,
+                "fn": 56
+              }
+            },
+            "macro_f1": 0.21882951653944022
+          },
+          "biomaterials": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.9874213836477987,
+                "recall": 0.9631901840490797,
+                "f1": 0.9751552795031055,
+                "tp": 157,
+                "fp": 2,
+                "fn": 6
+              },
+              "INORGANIC": {
+                "precision": 0.9536423841059603,
+                "recall": 0.9442622950819672,
+                "f1": 0.9489291598023064,
+                "tp": 288,
+                "fp": 14,
+                "fn": 17
+              },
+              "POLYMER": {
+                "precision": 0.9740484429065744,
+                "recall": 0.9526226734348562,
+                "f1": 0.9632164242942687,
+                "tp": 563,
+                "fp": 15,
+                "fn": 28
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.9170383586083853,
+                "recall": 0.9744075829383886,
+                "f1": 0.9448529411764706,
+                "tp": 1028,
+                "fp": 93,
+                "fn": 27
+              }
+            },
+            "macro_f1": 0.9580384511940377
+          },
+          "chemu": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.8748551564310545,
+                "recall": 0.7169990503323836,
+                "f1": 0.7881002087682673,
+                "tp": 755,
+                "fp": 108,
+                "fn": 298
+              }
+            },
+            "macro_f1": 0.1970250521920668
+          },
+          "matscholar": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.7956600361663653,
+                "recall": 0.7108239095315024,
+                "f1": 0.750853242320819,
+                "tp": 440,
+                "fp": 113,
+                "fn": 179
+              }
+            },
+            "macro_f1": 0.18771331058020474
+          },
+          "nlm-chem": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.9156726768377254,
+                "recall": 0.8795630162536637,
+                "f1": 0.8972546887741234,
+                "tp": 3301,
+                "fp": 304,
+                "fn": 452
+              }
+            },
+            "macro_f1": 0.22431367219353085
+          },
+          "polymerabstracts": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.24242424242424243,
+                "recall": 0.11940298507462686,
+                "f1": 0.16,
+                "tp": 8,
+                "fp": 25,
+                "fn": 59
+              },
+              "INORGANIC": {
+                "precision": 0.7868852459016393,
+                "recall": 0.4485981308411215,
+                "f1": 0.5714285714285714,
+                "tp": 48,
+                "fp": 13,
+                "fn": 59
+              },
+              "POLYMER": {
+                "precision": 0.7804878048780488,
+                "recall": 0.3902439024390244,
+                "f1": 0.5203252032520325,
+                "tp": 224,
+                "fp": 63,
+                "fn": 350
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.10237203495630462,
+                "recall": 0.6212121212121212,
+                "f1": 0.1757770632368703,
+                "tp": 82,
+                "fp": 719,
+                "fn": 50
+              }
+            },
+            "macro_f1": 0.35688270947936857
+          },
+          "sofc-exp": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.574468085106383,
+                "recall": 0.5454545454545454,
+                "f1": 0.5595854922279793,
+                "tp": 54,
+                "fp": 40,
+                "fn": 45
+              }
+            },
+            "macro_f1": 0.13989637305699482
+          }
+        },
+        "polymerabstracts_organic_strict": {
+          "precision": 0.24242424242424243,
+          "recall": 0.11940298507462686,
+          "f1": 0.16,
+          "tp": 8,
+          "fp": 25,
+          "fn": 59
+        },
+        "polymerabstracts_organic_lenient": {
+          "precision": 0.38095238095238093,
+          "recall": 0.11940298507462686,
+          "f1": 0.18181818181818182,
+          "tp": 8,
+          "fp": 13,
+          "fn": 59
+        }
+      },
+      "latency": {
+        "n_sentences": 200,
+        "batch1_ms": {
+          "p50": 12.012881999908132,
+          "p95": 25.064114099950515,
+          "mean": 14.593605296861748,
+          "min": 5.683778999809874,
+          "max": 95.37563100093394
+        },
+        "batch64": {
+          "batch_size": 64,
+          "n_timed_sentences": 136,
+          "seconds_total": 2.014,
+          "sentences_per_sec": 67.54,
+          "docs_per_sec": 8.44
+        }
+      },
+      "resources": {
+        "n_params": 17280777,
+        "model_pt_mb": 69.16,
+        "peak_rss_mb": 4211.7
+      },
+      "cost_eur": {
+        "assumptions": {
+          "sentences_per_abstract": 8,
+          "kwh_price_eur": 0.3,
+          "llm_api_eur_per_1m_tokens": 1.0,
+          "avg_tokens_per_sentence": 50,
+          "cpu_power_w": 35.0
+        },
+        "local_energy_eur_per_100k": 0.035,
+        "llm_api_eur_per_100k": 40.0
+      },
+      "control6": [
+        {
+          "text": "Porous collagen-hydroxyapatite composite scaffolds loaded with TiO2 nanoparticles and PLGA microspheres were crosslinked with genipin in PBS.",
+          "n_entities": 7,
+          "entities": [
+            {
+              "start": 1,
+              "end": 2,
+              "surface": "collagen-hydroxyapatite",
+              "label": "CHEM_OR_MAT",
+              "score": 0.5191
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "TiO2",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9197
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "TiO2",
+              "label": "INORGANIC",
+              "score": 0.9825
+            },
+            {
+              "start": 9,
+              "end": 10,
+              "surface": "PLGA",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9483
+            },
+            {
+              "start": 9,
+              "end": 10,
+              "surface": "PLGA",
+              "label": "POLYMER",
+              "score": 0.931
+            },
+            {
+              "start": 14,
+              "end": 15,
+              "surface": "genipin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9994
+            },
+            {
+              "start": 14,
+              "end": 15,
+              "surface": "genipin",
+              "label": "ORGANIC",
+              "score": 1.0
+            }
+          ]
+        },
+        {
+          "text": "Magnetite (Fe3O4) nanoparticles dispersed in poly(lactic-co-glycolic acid) and chitosan hydrogels showed high tensile strength.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Magnetite",
+              "label": "CHEM_OR_MAT",
+              "score": 0.977
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Magnetite",
+              "label": "INORGANIC",
+              "score": 0.9983
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "Fe3O4",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9768
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "Fe3O4",
+              "label": "INORGANIC",
+              "score": 0.9983
+            },
+            {
+              "start": 13,
+              "end": 14,
+              "surface": "chitosan",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9942
+            },
+            {
+              "start": 13,
+              "end": 14,
+              "surface": "chitosan",
+              "label": "POLYMER",
+              "score": 0.9906
+            }
+          ]
+        },
+        {
+          "text": "Ti-6Al-4V alloys coated with calcium phosphate and poly(ethylene glycol) diacrylate (PEGDA) were evaluated for bone tissue engineering.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 5,
+              "surface": "Ti-6Al-4V",
+              "label": "CHEM_OR_MAT",
+              "score": 0.768
+            },
+            {
+              "start": 0,
+              "end": 5,
+              "surface": "Ti-6Al-4V",
+              "label": "INORGANIC",
+              "score": 0.9362
+            },
+            {
+              "start": 8,
+              "end": 10,
+              "surface": "calcium phosphate",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9499
+            },
+            {
+              "start": 8,
+              "end": 10,
+              "surface": "calcium phosphate",
+              "label": "INORGANIC",
+              "score": 0.9955
+            },
+            {
+              "start": 18,
+              "end": 19,
+              "surface": "PEGDA",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9033
+            },
+            {
+              "start": 18,
+              "end": 19,
+              "surface": "PEGDA",
+              "label": "POLYMER",
+              "score": 0.8166
+            }
+          ]
+        },
+        {
+          "text": "PCL/gelatin electrospun nanofibers containing ZnO nanorods prepared in DMSO or water.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "PCL",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9804
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "PCL",
+              "label": "POLYMER",
+              "score": 0.949
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "gelatin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9958
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "gelatin",
+              "label": "POLYMER",
+              "score": 0.9921
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "ZnO",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9986
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "ZnO",
+              "label": "INORGANIC",
+              "score": 1.0
+            }
+          ]
+        },
+        {
+          "text": "Curcumin-loaded alginate beads and graphene oxide sheets were characterized by FTIR and XRD.",
+          "n_entities": 4,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Curcumin-loaded",
+              "label": "CHEM_OR_MAT",
+              "score": 0.8465
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Curcumin-loaded",
+              "label": "ORGANIC",
+              "score": 0.9915
+            },
+            {
+              "start": 4,
+              "end": 6,
+              "surface": "graphene oxide",
+              "label": "CHEM_OR_MAT",
+              "score": 0.8738
+            },
+            {
+              "start": 4,
+              "end": 6,
+              "surface": "graphene oxide",
+              "label": "INORGANIC",
+              "score": 0.9704
+            }
+          ]
+        },
+        {
+          "text": "Doxorubicin and cisplatin encapsulated in PLA-PEG micelles for breast cancer therapy.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Doxorubicin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9815
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Doxorubicin",
+              "label": "ORGANIC",
+              "score": 0.9951
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "cisplatin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.7993
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "cisplatin",
+              "label": "INORGANIC",
+              "score": 0.9549
+            },
+            {
+              "start": 5,
+              "end": 7,
+              "surface": "PLA-PEG",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9421
+            },
+            {
+              "start": 5,
+              "end": 7,
+              "surface": "PLA-PEG",
+              "label": "POLYMER",
+              "score": 0.7757
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "release": "v3.6.0+d20261227.01",
+      "code_version": "3.6.0",
+      "git_commit": "15a78699f4dbfc2e6d4f6c11d642958adcce8071",
+      "release_commit": null,
+      "quality": {
+        "n_test": 6812,
+        "overall": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.9137931034482759,
+              "recall": 0.691304347826087,
+              "f1": 0.787128712871287,
+              "tp": 159,
+              "fp": 15,
+              "fn": 71
+            },
+            "INORGANIC": {
+              "precision": 0.8883116883116883,
+              "recall": 0.8300970873786407,
+              "f1": 0.8582183186951067,
+              "tp": 342,
+              "fp": 43,
+              "fn": 70
+            },
+            "POLYMER": {
+              "precision": 0.8372530573847601,
+              "recall": 0.7639484978540773,
+              "f1": 0.7989228007181329,
+              "tp": 890,
+              "fp": 173,
+              "fn": 275
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.8069446306475399,
+              "recall": 0.8464351005484461,
+              "f1": 0.8262182566918325,
+              "tp": 6019,
+              "fp": 1440,
+              "fn": 1092
+            }
+          },
+          "macro_f1": 0.8176220222440898
+        },
+        "original5": {
+          "per_class": {
+            "ORGANIC": {
+              "precision": 0.23529411764705882,
+              "recall": 0.05970149253731343,
+              "f1": 0.09523809523809523,
+              "tp": 4,
+              "fp": 13,
+              "fn": 63
+            },
+            "INORGANIC": {
+              "precision": 0.6805555555555556,
+              "recall": 0.45794392523364486,
+              "f1": 0.5474860335195532,
+              "tp": 49,
+              "fp": 23,
+              "fn": 58
+            },
+            "POLYMER": {
+              "precision": 0.6928104575163399,
+              "recall": 0.554006968641115,
+              "f1": 0.6156824782187803,
+              "tp": 318,
+              "fp": 141,
+              "fn": 256
+            },
+            "CHEM_OR_MAT": {
+              "precision": 0.7871637564889099,
+              "recall": 0.8262879788639366,
+              "f1": 0.8062515105131716,
+              "tp": 5004,
+              "fp": 1353,
+              "fn": 1052
+            }
+          },
+          "macro_f1": 0.5161645293724
+        },
+        "per_dataset": {
+          "bc5cdr": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.8743589743589744,
+                "recall": 0.8525,
+                "f1": 0.8632911392405064,
+                "tp": 341,
+                "fp": 49,
+                "fn": 59
+              }
+            },
+            "macro_f1": 0.2158227848101266
+          },
+          "biomaterials": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.9872611464968153,
+                "recall": 0.950920245398773,
+                "f1": 0.9687500000000001,
+                "tp": 155,
+                "fp": 2,
+                "fn": 8
+              },
+              "INORGANIC": {
+                "precision": 0.9361022364217252,
+                "recall": 0.9606557377049181,
+                "f1": 0.948220064724919,
+                "tp": 293,
+                "fp": 20,
+                "fn": 12
+              },
+              "POLYMER": {
+                "precision": 0.9470198675496688,
+                "recall": 0.9678510998307953,
+                "f1": 0.9573221757322175,
+                "tp": 572,
+                "fp": 32,
+                "fn": 19
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.9210526315789473,
+                "recall": 0.9620853080568721,
+                "f1": 0.9411219286045434,
+                "tp": 1015,
+                "fp": 87,
+                "fn": 40
+              }
+            },
+            "macro_f1": 0.95385354226542
+          },
+          "chemu": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.8868778280542986,
+                "recall": 0.7445394112060779,
+                "f1": 0.8094992256066081,
+                "tp": 784,
+                "fp": 100,
+                "fn": 269
+              }
+            },
+            "macro_f1": 0.20237480640165204
+          },
+          "matscholar": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.7873134328358209,
+                "recall": 0.6817447495961227,
+                "f1": 0.7307359307359306,
+                "tp": 422,
+                "fp": 114,
+                "fn": 197
+              }
+            },
+            "macro_f1": 0.18268398268398264
+          },
+          "nlm-chem": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.9129720853858785,
+                "recall": 0.8888888888888888,
+                "f1": 0.9007695423248279,
+                "tp": 3336,
+                "fp": 318,
+                "fn": 417
+              }
+            },
+            "macro_f1": 0.22519238558120697
+          },
+          "polymerabstracts": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.23529411764705882,
+                "recall": 0.05970149253731343,
+                "f1": 0.09523809523809523,
+                "tp": 4,
+                "fp": 13,
+                "fn": 63
+              },
+              "INORGANIC": {
+                "precision": 0.6805555555555556,
+                "recall": 0.45794392523364486,
+                "f1": 0.5474860335195532,
+                "tp": 49,
+                "fp": 23,
+                "fn": 58
+              },
+              "POLYMER": {
+                "precision": 0.6928104575163399,
+                "recall": 0.554006968641115,
+                "f1": 0.6156824782187803,
+                "tp": 318,
+                "fp": 141,
+                "fn": 256
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.085,
+                "recall": 0.5151515151515151,
+                "f1": 0.14592274678111591,
+                "tp": 68,
+                "fp": 732,
+                "fn": 64
+              }
+            },
+            "macro_f1": 0.35108233843938613
+          },
+          "sofc-exp": {
+            "per_class": {
+              "ORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "INORGANIC": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "POLYMER": {
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "tp": 0,
+                "fp": 0,
+                "fn": 0
+              },
+              "CHEM_OR_MAT": {
+                "precision": 0.5698924731182796,
+                "recall": 0.5353535353535354,
+                "f1": 0.5520833333333334,
+                "tp": 53,
+                "fp": 40,
+                "fn": 46
+              }
+            },
+            "macro_f1": 0.13802083333333334
+          }
+        },
+        "polymerabstracts_organic_strict": {
+          "precision": 0.23529411764705882,
+          "recall": 0.05970149253731343,
+          "f1": 0.09523809523809523,
+          "tp": 4,
+          "fp": 13,
+          "fn": 63
+        },
+        "polymerabstracts_organic_lenient": {
+          "precision": 0.3076923076923077,
+          "recall": 0.05970149253731343,
+          "f1": 0.09999999999999999,
+          "tp": 4,
+          "fp": 9,
+          "fn": 63
+        }
+      },
+      "latency": {
+        "n_sentences": 200,
+        "batch1_ms": {
+          "p50": 9.303686500061303,
+          "p95": 20.821791648722822,
+          "mean": 11.395331999949576,
+          "min": 3.4385490016575204,
+          "max": 70.50255700050911
+        },
+        "batch64": {
+          "batch_size": 64,
+          "n_timed_sentences": 136,
+          "seconds_total": 1.88,
+          "sentences_per_sec": 72.35,
+          "docs_per_sec": 9.04
+        }
+      },
+      "resources": {
+        "n_params": 16477929,
+        "model_pt_mb": 65.94,
+        "peak_rss_mb": 4211.7
+      },
+      "cost_eur": {
+        "assumptions": {
+          "sentences_per_abstract": 8,
+          "kwh_price_eur": 0.3,
+          "llm_api_eur_per_1m_tokens": 1.0,
+          "avg_tokens_per_sentence": 50,
+          "cpu_power_w": 35.0
+        },
+        "local_energy_eur_per_100k": 0.032,
+        "llm_api_eur_per_100k": 40.0
+      },
+      "control6": [
+        {
+          "text": "Porous collagen-hydroxyapatite composite scaffolds loaded with TiO2 nanoparticles and PLGA microspheres were crosslinked with genipin in PBS.",
+          "n_entities": 9,
+          "entities": [
+            {
+              "start": 1,
+              "end": 2,
+              "surface": "collagen-hydroxyapatite",
+              "label": "CHEM_OR_MAT",
+              "score": 0.8393
+            },
+            {
+              "start": 1,
+              "end": 2,
+              "surface": "collagen-hydroxyapatite",
+              "label": "INORGANIC",
+              "score": 0.8726
+            },
+            {
+              "start": 1,
+              "end": 2,
+              "surface": "collagen-hydroxyapatite",
+              "label": "POLYMER",
+              "score": 0.4825
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "TiO2",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9007
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "TiO2",
+              "label": "INORGANIC",
+              "score": 0.9999
+            },
+            {
+              "start": 9,
+              "end": 10,
+              "surface": "PLGA",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9885
+            },
+            {
+              "start": 9,
+              "end": 10,
+              "surface": "PLGA",
+              "label": "POLYMER",
+              "score": 0.8664
+            },
+            {
+              "start": 14,
+              "end": 15,
+              "surface": "genipin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9547
+            },
+            {
+              "start": 14,
+              "end": 15,
+              "surface": "genipin",
+              "label": "ORGANIC",
+              "score": 0.9998
+            }
+          ]
+        },
+        {
+          "text": "Magnetite (Fe3O4) nanoparticles dispersed in poly(lactic-co-glycolic acid) and chitosan hydrogels showed high tensile strength.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Magnetite",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9857
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Magnetite",
+              "label": "INORGANIC",
+              "score": 0.9992
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "Fe3O4",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9978
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "Fe3O4",
+              "label": "INORGANIC",
+              "score": 1.0
+            },
+            {
+              "start": 13,
+              "end": 14,
+              "surface": "chitosan",
+              "label": "CHEM_OR_MAT",
+              "score": 0.8339
+            },
+            {
+              "start": 13,
+              "end": 14,
+              "surface": "chitosan",
+              "label": "POLYMER",
+              "score": 0.7915
+            }
+          ]
+        },
+        {
+          "text": "Ti-6Al-4V alloys coated with calcium phosphate and poly(ethylene glycol) diacrylate (PEGDA) were evaluated for bone tissue engineering.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 5,
+              "surface": "Ti-6Al-4V",
+              "label": "CHEM_OR_MAT",
+              "score": 0.5867
+            },
+            {
+              "start": 0,
+              "end": 5,
+              "surface": "Ti-6Al-4V",
+              "label": "INORGANIC",
+              "score": 0.9948
+            },
+            {
+              "start": 8,
+              "end": 10,
+              "surface": "calcium phosphate",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9869
+            },
+            {
+              "start": 8,
+              "end": 10,
+              "surface": "calcium phosphate",
+              "label": "INORGANIC",
+              "score": 0.9999
+            },
+            {
+              "start": 18,
+              "end": 19,
+              "surface": "PEGDA",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9686
+            },
+            {
+              "start": 18,
+              "end": 19,
+              "surface": "PEGDA",
+              "label": "POLYMER",
+              "score": 0.7566
+            }
+          ]
+        },
+        {
+          "text": "PCL/gelatin electrospun nanofibers containing ZnO nanorods prepared in DMSO or water.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "PCL",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9804
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "PCL",
+              "label": "POLYMER",
+              "score": 0.9143
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "gelatin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9878
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "gelatin",
+              "label": "POLYMER",
+              "score": 0.8922
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "ZnO",
+              "label": "CHEM_OR_MAT",
+              "score": 0.911
+            },
+            {
+              "start": 6,
+              "end": 7,
+              "surface": "ZnO",
+              "label": "INORGANIC",
+              "score": 0.9994
+            }
+          ]
+        },
+        {
+          "text": "Curcumin-loaded alginate beads and graphene oxide sheets were characterized by FTIR and XRD.",
+          "n_entities": 3,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Curcumin-loaded",
+              "label": "CHEM_OR_MAT",
+              "score": 0.9405
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Curcumin-loaded",
+              "label": "ORGANIC",
+              "score": 0.9981
+            },
+            {
+              "start": 4,
+              "end": 6,
+              "surface": "graphene oxide",
+              "label": "CHEM_OR_MAT",
+              "score": 0.3603
+            }
+          ]
+        },
+        {
+          "text": "Doxorubicin and cisplatin encapsulated in PLA-PEG micelles for breast cancer therapy.",
+          "n_entities": 6,
+          "entities": [
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Doxorubicin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.8701
+            },
+            {
+              "start": 0,
+              "end": 1,
+              "surface": "Doxorubicin",
+              "label": "ORGANIC",
+              "score": 0.9931
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "cisplatin",
+              "label": "CHEM_OR_MAT",
+              "score": 0.8624
+            },
+            {
+              "start": 2,
+              "end": 3,
+              "surface": "cisplatin",
+              "label": "INORGANIC",
+              "score": 0.7861
+            },
+            {
+              "start": 5,
+              "end": 7,
+              "surface": "PLA-PEG",
+              "label": "CHEM_OR_MAT",
+              "score": 0.7545
+            },
+            {
+              "start": 5,
+              "end": 7,
+              "surface": "PLA-PEG",
+              "label": "POLYMER",
+              "score": 0.7407
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
